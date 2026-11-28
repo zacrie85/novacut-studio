@@ -10,7 +10,7 @@ import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { COVER_TEMPLATES, fmtTime, partLabel } from "@/lib/editor/constants";
 import type { CoverTemplate } from "@/lib/editor/constants";
-import { aiRecommendTemplates, analyzeVideoFrames, COVER_FRAMES, drawCoverFrame, grabFrame, kesalahanPosterAI, loadImage, plainCoverDataURL, POSTER_PROMPT_DEFAULT, posterTimeRange, renderCover, renderCoverToDataURL } from "@/lib/editor/covers";
+import { aiRecommendTemplates, analyzeVideoFrames, COVER_FRAMES, drawCoverFrame, grabFrame, kesalahanPosterAI, loadImage, plainCoverDataURL, POSTER_PROMPT_DEFAULT, posterTimeRange, renderCover, renderCoverToDataURL, providerPosterMivo } from "@/lib/editor/covers";
 import AIKeyCard from "../AIKeyCard";
 import { useEditor } from "@/lib/editor/store";
 import { uid } from "@/lib/editor/constants";
@@ -157,9 +157,12 @@ export function CoverPanel() {
     if (prev === id) return;
     st.setCover({ frameStyle: id });
     if (!st.cover.coverAssetId) return; // belum disimpan — pratinjau sudah menampilkan bingkai
-    void regenCoverWithFrame(prev).then((ok) => {
-      if (ok) toast({ title: "Bingkai diterapkan ✔", description: "Cover tersimpan dibuat ulang dengan bingkai baru." });
-    });
+    // v1.0.70: penyedia MIVO — regenerasi bingkai LOKAL, jangan buka studio Mivo
+    void providerPosterMivo().then((mivo) =>
+      regenCoverWithFrame(prev, mivo ? { tanpaAI: true } : undefined).then((ok) => {
+        if (ok) toast({ title: "Bingkai diterapkan ✔", description: mivo ? "Bingkai diterapkan lokal — studio Mivo dibuka saat Export dimulai." : "Cover tersimpan dibuat ulang dengan bingkai baru." });
+      })
+    );
   };
 
   const handleCoverUpload = useCallback(
@@ -200,7 +203,9 @@ export function CoverPanel() {
       }
       setBusy("poster");
       toast({ title: "Membuat poster AI…", description: "Adegan video diubah jadi poster Hollywood (10–120 detik)." });
-      const id = await ensureCoverAsset(source, true);
+      // v1.0.70: tombol simpan EKSPLISIT → fresh:true (poster benar-benar dibuat baru,
+      // cache per-asset dilewati)
+      const id = await ensureCoverAsset(source, true, undefined, { fresh: true });
       setBusy(null);
       // v1.0.44: fallback AI tetap mengembalikan id — cek aiMade agar toast jujur
       const aiOk = !!id && !!useEditor.getState().assets.find((a) => a.id === id)?.aiMade;
@@ -377,7 +382,8 @@ export function CoverPanel() {
                       if (busy === "poster" || !source) return;
                       setBusy("poster");
                       toast({ title: "Membuat poster AI…", description: "Adegan video diubah jadi poster Hollywood (10–120 detik)." });
-                      void ensureCoverAsset(source, true).then((id) => {
+                      // v1.0.70: tombol eksplisit → fresh:true (poster BARU, cache dilewati)
+                      void ensureCoverAsset(source, true, undefined, { fresh: true }).then((id) => {
                         setBusy(null);
                         if (id) toast({ title: "Poster AI siap ✔", description: "Pratinjau menampilkan poster hasil AI." });
                         else toast({ title: "AI gagal — cadangan dipakai", description: "Frame ter-grade dibuat. Pasang/cek Kunci API Poster AI di panel ini lalu coba lagi." });
@@ -392,7 +398,11 @@ export function CoverPanel() {
                     onClick={() => {
                       const next = !useEditor.getState().cover.posterTitleOverlay;
                       useEditor.getState().setCover({ posterTitleOverlay: next });
-                      if (useEditor.getState().cover.coverAssetId) void regenCoverWithFrame().then((ok) => ok && toast({ title: next ? "Overlay judul aktif ✔" : "Overlay judul mati ✔", description: next ? "Judul+deskripsi ditulis di atas poster." : "Hanya badge Part di bawah poster." }));
+                      // v1.0.70: penyedia MIVO — toggle overlay dibangun ulang LOKAL
+                      if (useEditor.getState().cover.coverAssetId)
+                        void providerPosterMivo().then((mivo) =>
+                          regenCoverWithFrame(undefined, mivo ? { tanpaAI: true } : undefined).then((ok) => ok && toast({ title: next ? "Overlay judul aktif ✔" : "Overlay judul mati ✔", description: next ? "Judul+deskripsi ditulis di atas poster." : "Hanya badge Part di bawah poster." }))
+                        );
                     }}
                     className={`rounded-md border px-2 py-1.5 text-[11px] font-medium transition ${cover.posterTitleOverlay ? "border-blue-400 bg-blue-500/15 text-blue-100" : "border-white/10 bg-white/[0.03] text-gray-300 hover:border-blue-500/40"}`}
                   >

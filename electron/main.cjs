@@ -1111,8 +1111,9 @@ function registerFSIpc() {
       // "generate" juga mudah salah sasaran → tombol "Generate 1 image
       // (2 credits)" tidak pernah tertekan). Kini: cari tombol persis
       // /generate <angka> image/, scrollIntoView ke tombolnya, klik dgn urutan
-      // event pointer+mouse+click, lalu pastikan tombol berubah/disabled —
-      // dicoba ulang sampai 3× sebelum menyerah.
+      // event pointer+mouse+click, lalu pastikan tombol berubah/disabled ATAU
+      // ada banner "generation is processing". v1.0.70: maksimal 2 klik dgn
+      // verifikasi antar klik — klik buta 3× membuat generasi yang SAMA 2-3×.
       const tombolGen = () => {
         const k = [...document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]')].filter((e) => tampil(e) && /generate\\s*(\\d+)?\\s*image/i.test((e.textContent || e.value || "").trim()));
         k.sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
@@ -1134,17 +1135,42 @@ function registerFSIpc() {
       if (tb) {
         try { tb.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
         await sleep(900);
+        // v1.0.70: tanda waktu klik utk panen dicatat SEBELUM klik pertama
+        try { window.__ncPanenTGen = Date.now(); } catch (e) {}
+        // v1.0.70: MAKSIMAL 2 KLIK — dulu 3 klik buta: teks tombol Generate tidak
+        // berubah & tidak disabled saat generasi berjalan (Mivo: "You can keep
+        // editing or start other jobs while these run. Max 5 at a time.") → klik
+        // ke-2 dan ke-3 memulai generasi BARU dgn prompt+frame yang SAMA → poster
+        // sama digambar 2-3×, kredit terbakar (bukti History pengguna v1.0.69:
+        // 2 poster jadi + 1 "generation is processing" untuk poster video pertama).
+        // Kini: klik 1× → tunggu 2,5 dtk → dianggap BERHASIL bila ada tanda
+        // generasi berjalan (banner "generation is processing"/"Generating",
+        // tombol hilang/disabled/berubah teks). Klik ke-2 HANYA bila klik pertama
+        // terbukti tidak menyalakan apa pun — kesalahan klik tak boleh dua kali.
+        const prosesJalan = () => /generation is processing|is processing|generating/i.test((document.body.innerText || ""));
         const teks0 = (tb.textContent || "").trim();
-        for (let i = 0; i < 3 && !res.generate; i++) {
-          klikNyata(tb);
-          await sleep(1500);
+        const klikBerhasil = () => {
           const el2 = tombolGen();
           const teks2 = el2 ? (el2.textContent || "").trim() : "";
-          if (!el2 || el2.disabled || teks2 !== teks0) res.generate = true;
+          return !el2 || el2.disabled || teks2 !== teks0 || prosesJalan();
+        };
+        klikNyata(tb);
+        await sleep(2500);
+        if (klikBerhasil()) {
+          res.generate = true;
+        } else {
+          const tb2 = tombolGen();
+          if (tb2) {
+            klikNyata(tb2);
+            await sleep(2500);
+            res.generate = klikBerhasil();
+          } else {
+            res.generate = true; // tombol sudah tidak ada — kemungkinan besar terklik
+          }
         }
       }
     } catch (e) { res.catatan.push("generate: " + e.message); }
-    try { window.__ncPanenTGen = Date.now(); } catch (e) {}
+    try { if (!window.__ncPanenTGen) window.__ncPanenTGen = Date.now(); } catch (e) {}
     return res;
   })()`;
   const jalankanOtomasi = async () => {

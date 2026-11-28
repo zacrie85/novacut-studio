@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useEditor } from "@/lib/editor/store";
 import { fmtEta, fmtSize, fmtTime, POSTER_TEMPLATES } from "@/lib/editor/constants";
-import { bersihkanJudul, COVER_FRAMES, jalurPosterAI, alasanJalurPosterAI, kesalahanPosterAI, POSTER_PROMPT_DEFAULT } from "@/lib/editor/covers";
+import { bersihkanJudul, COVER_FRAMES, jalurPosterAI, alasanJalurPosterAI, kesalahanPosterAI, POSTER_PROMPT_DEFAULT, providerPosterMivo } from "@/lib/editor/covers";
 import AIKeyCard from "./AIKeyCard";
 import { ensureCoverAsset, regenAllCoverPrompts, regenCoverWithFrame, runBatchExport, triggerDownload } from "@/lib/editor/exporter";
 import type { CoverConfig, CoverFrameStyle } from "@/lib/editor/types";
@@ -83,7 +83,12 @@ export function SimpleMode() {
     st.setCover({ frameStyle: id });
     if (!st.cover.coverAssetId) return; // belum ada cover — nanti dibuat otomatis saat export (bingkai ikut)
     setFrameApplying(true);
-    void regenCoverWithFrame(prev)
+    void (async () => {
+      // v1.0.70: penyedia MIVO — ganti bingkai dibangun ulang LOKAL (tanpa membuka
+      // studio Mivo); poster Mivo asli tetap dibuat saat Export dimulai
+      const mivo = await providerPosterMivo();
+      return regenCoverWithFrame(prev, mivo ? { tanpaAI: true } : undefined);
+    })()
       .then((ok) => {
         if (ok) toast({ title: "Bingkai diterapkan ✔", description: "Cover dibuat ulang dengan bingkai baru." });
       })
@@ -100,31 +105,44 @@ export function SimpleMode() {
   const changeCover = (patch: Partial<CoverConfig>) => {
     useEditor.getState().setCover(patch);
     const st = useEditor.getState();
-    if (st.cover.coverAssetId && st.assets.some((a) => a.id === st.cover.coverAssetId)) {
-      void regenCoverWithFrame().then((ok) => {
-        if (ok) toast({ title: "Cover diperbarui ✔", description: "Cover tersimpan dibuat ulang dengan gaya baru." });
-      });
-    } else if (patch.bgStyle && st.cover.mode === "auto" && videos[0]) {
-      // v1.0.33: belum ada cover sama sekali — buat CONTOH cover segera agar
-      // pengguna langsung melihat hasil gaya barunya (dulu baru muncul saat export)
-      toast({ title: "Membuat contoh cover…", description: "AI mengambil adegan terbaik dari video untuk cover/poster." });
-      void ensureCoverAsset(videos[0]).then((id) => {
-        // v1.0.44: fallback AI tetap mengembalikan id — cek aiMade, jangan anggap AI sukses
-        const aiOk = !!id && !!useEditor.getState().assets.find((a) => a.id === id)?.aiMade;
-        if (id && aiOk) {
-          useEditor.getState().setCover({ coverAIError: "" });
-          toast({ title: "Contoh poster AI siap ✔", description: "Gaya baru sudah diterapkan dan akan dipakai saat export." });
-        } else if (id && patch.bgStyle === "poster") {
-          const sebab = kesalahanPosterAI() || "AI tidak mengembalikan gambar";
-          useEditor.getState().setCover({ coverAIError: sebab });
-          toast({ title: "AI gagal — frame cadangan dipakai", description: `Contoh cover memakai frame ter-grade. ${sebab}` });
-        } else if (id) {
-          toast({ title: "Contoh cover siap ✔", description: "Gaya baru sudah diterapkan dan akan dipakai saat export." });
-        } else {
-          toast({ title: "Cover dibuat saat export", description: "Contoh cover belum bisa dibuat sekarang — akan dibuat otomatis saat export." });
-        }
-      });
-    }
+    void (async () => {
+      // v1.0.70: penyedia MIVO — pratinjau otomatis TIDAK BOLEH membuka studio
+      // Mivo (browser terbuka + kredit terbakar) saat pengguna sekadar memilih
+      // gaya poster (keluhan: "jika aku memilih poster hollywood AI-mivo,
+      // walaupun aku belum mulai merender maka secara otomatis aplikasi langsung
+      // membuka browser mivo"). Contoh cover digambar LOKAL (frame ter-grade +
+      // template judul); poster Mivo asli dibuat saat Export dimulai / tombol
+      // "Buat Ulang Poster (AI)".
+      const mivo = await providerPosterMivo();
+      if (st.cover.coverAssetId && useEditor.getState().assets.some((a) => a.id === st.cover.coverAssetId)) {
+        void regenCoverWithFrame(undefined, mivo ? { tanpaAI: true } : undefined).then((ok) => {
+          if (ok) toast({ title: "Cover diperbarui ✔", description: mivo ? "Contoh cover lokal siap — studio Mivo dibuka saat Export dimulai." : "Cover tersimpan dibuat ulang dengan gaya baru." });
+        });
+      } else if (patch.bgStyle && st.cover.mode === "auto" && videos[0]) {
+        // v1.0.33: belum ada cover sama sekali — buat CONTOH cover segera agar
+        // pengguna langsung melihat hasil gaya barunya (dulu baru muncul saat export)
+        if (mivo) toast({ title: "Contoh cover lokal…", description: "Penyedia MIVO: studio tidak dibuka sekarang — contoh digambar lokal, poster Mivo asli dibuat saat Export dimulai." });
+        else toast({ title: "Membuat contoh cover…", description: "AI mengambil adegan terbaik dari video untuk cover/poster." });
+        void ensureCoverAsset(videos[0], false, undefined, mivo ? { tanpaAI: true } : undefined).then((id) => {
+          // v1.0.44: fallback AI tetap mengembalikan id — cek aiMade, jangan anggap AI sukses
+          const aiOk = !!id && !!useEditor.getState().assets.find((a) => a.id === id)?.aiMade;
+          if (id && mivo) {
+            toast({ title: "Contoh cover lokal siap ✔", description: "Gaya tersimpan — studio Mivo dibuka saat Export dimulai (atau tombol Buat Ulang Poster)." });
+          } else if (id && aiOk) {
+            useEditor.getState().setCover({ coverAIError: "" });
+            toast({ title: "Contoh poster AI siap ✔", description: "Gaya baru sudah diterapkan dan akan dipakai saat export." });
+          } else if (id && patch.bgStyle === "poster") {
+            const sebab = kesalahanPosterAI() || "AI tidak mengembalikan gambar";
+            useEditor.getState().setCover({ coverAIError: sebab });
+            toast({ title: "AI gagal — frame cadangan dipakai", description: `Contoh cover memakai frame ter-grade. ${sebab}` });
+          } else if (id) {
+            toast({ title: "Contoh cover siap ✔", description: "Gaya baru sudah diterapkan dan akan dipakai saat export." });
+          } else {
+            toast({ title: "Cover dibuat saat export", description: "Contoh cover belum bisa dibuat sekarang — akan dibuat otomatis saat export." });
+          }
+        });
+      }
+    })();
   };
   const selected = list.map((id) => assets.find((a) => a.id === id)).filter((a): a is NonNullable<typeof a> => !!a && a.type === "video");
 
@@ -446,7 +464,7 @@ export function SimpleMode() {
                                 if (posterMaking) return;
                                 setPosterMaking(true);
                                 toast({ title: "Membuat poster AI…", description: "Adegan video diubah jadi poster Hollywood (10–120 detik)." });
-                                void ensureCoverAsset(videos[0], true).then((id) => {
+                                void ensureCoverAsset(videos[0], true, undefined, { fresh: true }).then((id) => {
                                   setPosterMaking(false);
                                   // v1.0.44: fallback AI tetap mengembalikan id — toast dulu
                                   // bilang "Poster AI siap ✔" padahal AI gagal (cover frame klasik)

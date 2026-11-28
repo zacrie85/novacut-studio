@@ -1469,6 +1469,19 @@ export function terjemahkanKesalahanAI(raw: string): string {
     (s.trim() ? s.slice(0, 160) : "AI tidak mengembalikan gambar")
   );
 }
+/** v1.0.70: penyedia poster aktif = MIVO? Dipakai jalur PRATINJAU otomatis agar
+ * studio Mivo TIDAK dibuka saat pengguna sekadar memilih gaya poster (browser +
+ * kredit Mivo hanya boleh terpakai saat Export dimulai atau tombol "Buat Ulang
+ * Poster (AI)" yang memang ditekan pengguna secara sadar). */
+export async function providerPosterMivo(): Promise<boolean> {
+  try {
+    const prefs = await window.novacutAI?.getAIPrefs?.().catch(() => null);
+    return prefs?.provider === "mivo";
+  } catch {
+    return false;
+  }
+}
+
 export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size: "1344x768" | "768x1344" = "1344x768", timeoutMs = 180000, opts?: { expand?: boolean; bgOnly?: boolean; direct?: boolean; retouch?: boolean; judul?: string }): Promise<string | null> {
   if (typeof window === "undefined" || !window.novacutAI?.posterAI) {
     _kesalahanPosterAI = "";
