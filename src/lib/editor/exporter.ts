@@ -7,7 +7,7 @@
 //  2) MODE KOMPATIBEL: rekam real-time via MediaRecorder (jalur lama).
 // Fitur: cover otomatis, teks judul/deskripsi/part, subtitle AI (bahasa Indonesia).
 
-import { bersihkanJudul, grabFrame, aiRecommendTemplates, analyzeVideoFrames, buildBackdropPrompt, buildKisahPrompt, buildPosterPrompt, drawCoverFrame, gradientImage, loadImage, plainCoverDataURL, posterKompositCineDataURL, posterFallbackDataURL, posterRetouchLokalDataURL, posterTimeRange, renderCoverToDataURL, renderPosterTextDataURL, aiPosterizeDataURL, resolvePosterTemplateId, jalurPosterAI } from "./covers";
+import { bersihkanJudul, grabFrame, aiRecommendTemplates, analyzeVideoFrames, buildBackdropPrompt, buildKisahPrompt, buildPosterPrompt, drawCoverFrame, gradientImage, loadImage, plainCoverDataURL, posterKompositCineDataURL, posterFallbackDataURL, posterRetouchLokalDataURL, posterTimeRange, renderCoverToDataURL, renderPosterTextDataURL, thumbnailPartDataURL, aiPosterizeDataURL, resolvePosterTemplateId, jalurPosterAI } from "./covers";
 import { COVER_TEMPLATES, partLabel, slugify, uid } from "./constants";
 import { engine } from "./engine";
 import { adjustRangesToSilence, exportRangeFast, fastSupported, AudioDecodeCache } from "./fastExport";
@@ -327,6 +327,11 @@ export interface SplitProjectOptions {
   persistText?: boolean;
   /** subtitle AI (waktu TIMELINE, sudah termasuk geser cover) — di-burn-in ke hasil */
   subs?: SubSegment[];
+  /** v1.0.69: id ASSET gambar THUMBNAIL part (poster + badge part/episode besar
+   * ber-frame) — disisipkan ±1 dtk di DETIK PERTAMA video SEBELUM cover
+   * (permintaan pengguna: "thumbnailnya ada di dalam video di bagian detik
+   * pertama baru kemudian di ikuti dengan cover setelah itu videonya") */
+  thumbnailAssetId?: string;
 }
 
 /** Bangun proyek sementara untuk satu bagian hasil split (dengan cover + teks part) */
@@ -340,6 +345,11 @@ export function buildSplitProject(
 ): SplitProject {
   const s = st.exportSettings;
   const shift = s.includeCover && st.cover.coverAssetId ? Math.max(2, Math.min(5, s.coverDuration)) : 0;
+  // v1.0.69: INTRO THUMBNAIL DI DALAM VIDEO — ±1 dtk gambar thumbnail (poster +
+  // badge part/episode besar ber-frame, sama dgn file *-thumb.jpg) di DETIK
+  // PERTAMA, lalu cover 2-5 dtk, baru isi video. Aktif hanya saat cover aktif
+  // dan asset thumbnail berhasil dibuat; gagal → langsung cover seperti dulu.
+  const intro = shift > 0 && opts?.thumbnailAssetId ? 1 : 0;
   const persist = !!opts?.persistText;
   // durasi isi video bagian ini (tanpa cover)
   const contentLen = Math.max(0.1, rangeEnd - rangeStart);
@@ -363,7 +373,7 @@ export function buildSplitProject(
     if (oe - os < 0.05) continue;
     const nc = baseClip({
       ...clip,
-      start: os - rangeStart + shift,
+      start: os - rangeStart + shift + intro,
       duration: oe - os,
       transition: os <= clip.start + 0.05 ? clip.transition : undefined,
     });
@@ -398,6 +408,24 @@ export function buildSplitProject(
       ? judulPosterAtas ? 100 : 0
       : typeof st.texts.partV === "number" ? st.texts.partV : 0;
 
+  // v1.0.69: klip THUMBNAIL part — DETIK PERTAMA video (0..intro), tanpa efek
+  // agar badge part tetap tajam & terbaca; fade halus masuk ke cover
+  if (intro > 0 && opts?.thumbnailAssetId) {
+    const vtI = ensureVideoTrack(tracks);
+    tracks = vtI.tracks;
+    clips.push(
+      baseClip({
+        trackId: vtI.videoTrack.id,
+        kind: "image",
+        assetId: opts.thumbnailAssetId,
+        start: 0,
+        duration: intro,
+        label: "Thumbnail Part",
+        fadeOut: 0.25,
+      })
+    );
+  }
+
   if (shift > 0 && st.cover.coverAssetId) {
     const vt = ensureVideoTrack(tracks);
     tracks = vt.tracks;
@@ -406,7 +434,7 @@ export function buildSplitProject(
         trackId: vt.videoTrack.id,
         kind: "image",
         assetId: st.cover.coverAssetId,
-        start: 0,
+        start: intro,
         duration: shift,
         effects: ["fx-kenburns"],
         label: "Cover",
@@ -424,7 +452,7 @@ export function buildSplitProject(
       baseClip({
         trackId: tt.textTrack.id,
         kind: "text",
-        start: 0.15,
+        start: 0.15 + intro,
         duration: Math.max(1.2, shift - 0.25),
         text: aiPoster
           ? {
@@ -465,7 +493,7 @@ export function buildSplitProject(
     );
   }
 
-  const contentStart = shift;
+  const contentStart = shift + intro;
   // v1.0.25: bingkai teks PART/EPISODE — pilihan sendiri di menu Teks ("" = tanpa).
   // Latar bar hitam digantikan bingkai (bingkai sudah jadi "latarnya").
   const partFrameId = (st.texts.partFrame || "").trim();
@@ -566,7 +594,7 @@ export function buildSplitProject(
         baseClip({
           trackId: tt.textTrack.id,
           kind: "text",
-          start: s0 - rangeStart + shift,
+          start: s0 - rangeStart + shift + intro,
           duration: s1 - s0,
           text: {
             content: seg.text,
@@ -584,7 +612,7 @@ export function buildSplitProject(
     }
   }
 
-  return { clips, tracks, assets, duration: shift + (rangeEnd - rangeStart) };
+  return { clips, tracks, assets, duration: intro + shift + (rangeEnd - rangeStart) };
 }
 
 export function splitRanges(duration: number, mode: "count" | "duration", parts: number, partSeconds: number): { start: number; end: number }[] {
@@ -620,6 +648,34 @@ async function blobResult(blob: Blob | null, name: string, part: number, total: 
   const url = savedPath || !blob ? "" : URL.createObjectURL(blob);
   useEditor.getState().addExportResult({ id: uid("exp"), name, url, size: size ?? blob?.size ?? 0, part, total, duration, savedPath });
   if (!savedPath && url) triggerDownload(url, name);
+}
+
+/** v1.0.69: buat ASSET gambar THUMBNAIL part — poster/cover video itu sendiri +
+ * label part/episode BESAR dgn frame mengelilinginya (fungsi thumbnailPartDataURL).
+ * Asset ini dipakai utk INTRO ±1 dtk DI DALAM video (sebelum cover) dan file
+ * *-thumb.jpg. Return undefined bila gagal → intro dilewati, video tetap jalan. */
+async function buatAssetThumbnail(cov: MediaAsset | undefined, badge: string, nama: string): Promise<MediaAsset | undefined> {
+  try {
+    if (!cov?.url) return undefined;
+    const url = await thumbnailPartDataURL(cov.url, badge);
+    if (!url) return undefined;
+    return { id: uid("ast"), name: nama, type: "image", url, duration: 0, width: cov.width, height: cov.height };
+  } catch {
+    return undefined;
+  }
+}
+
+/** v1.0.67: THUMBNAIL PART — simpan gambar thumbnail (dibuat oleh
+ * buatAssetThumbnail dari poster/cover video) sbg <nama-part>-thumb.jpg di
+ * folder yang sama dgn video bagian tersebut. */
+async function simpanThumbnailPart(dir: string | null, thumbUrl: string | undefined, baseName: string) {
+  try {
+    if (!dir || !thumbUrl) return;
+    const blob = await (await fetch(thumbUrl)).blob();
+    await saveBlobToDir(dir, `${baseName}-thumb.jpg`, blob);
+  } catch {
+    /* thumbnail gagal → abaikan; video bagian tetap tersimpan */
+  }
 }
 
 /** true bila hasil render otomatis tersimpan ke folder pilihan pengguna */
@@ -734,9 +790,17 @@ export async function runExport() {
             assets = useEditor.getState().assets;
           }
         }
+        // v1.0.69: gambar thumbnail part (poster + badge ber-frame) utk INTRO ±1 dtk
+        // DI DALAM video (export & split tunggal); gagal → tanpa intro
+        const thSingle = await buatAssetThumbnail(
+          assets.find((a) => a.id === coverForPart),
+          partLabel(labelStyle, i + 1, total, false),
+          `Thumbnail ${partLabel(labelStyle, i + 1, total, true)}`,
+        );
+        if (thSingle) assets = [...assets, thSingle];
         // proyek bagian ini selalu dibangun dari timeline ASLI (snapshot)
         const srcState = { ...stNow, clips: snapshot.clips, tracks: snapshot.tracks, assets, cover: { ...stNow.cover, coverAssetId: coverForPart } };
-        const proj = buildSplitProject(srcState, i + 1, total, r.start, r.end, { subs: tlSubs });
+        const proj = buildSplitProject(srcState, i + 1, total, r.start, r.end, { subs: tlSubs, thumbnailAssetId: thSingle?.id });
         const label = partLabel(labelStyle, i + 1, total, true);
         if (fast) {
           const rs = { clips: proj.clips, tracks: proj.tracks, assets: proj.assets, project: { width: stNow.project.width, height: stNow.project.height } };
@@ -1621,6 +1685,14 @@ export async function runBatchExport(assetIds: string[]) {
           }
         }
         const cur = useEditor.getState();
+        // v1.0.69: gambar thumbnail part (poster + badge ber-frame) → asset utk
+        // INTRO ±1 dtk DI DALAM video + file *-thumb.jpg; gagal → tanpa intro
+        const th = await buatAssetThumbnail(
+          assets.find((a) => a.id === coverAssetId),
+          partLabel(pl.labelStyle, i + 1, total, false),
+          `Thumbnail ${partTxt}`,
+        );
+        if (th) assets = [...assets, th];
         const srcState = {
           ...cur,
           clips: [pr.clip] as Clip[],
@@ -1632,6 +1704,7 @@ export async function runBatchExport(assetIds: string[]) {
         const proj = buildSplitProject(srcState, i + 1, total, r.start, r.end, {
           persistText: pl.titleDuringVideo,
           subs: pr.tlSubs,
+          thumbnailAssetId: th?.id,
         });
         const rs = { clips: proj.clips, tracks: proj.tracks, assets: proj.assets, project: { width: targetDims.width, height: targetDims.height } };
         const direct = s.exportDir && isDesktopFS() ? { dir: s.exportDir } : null;
@@ -1721,6 +1794,8 @@ export async function runBatchExport(assetIds: string[]) {
           res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress });
         }
         await blobResult(res.blob, `${slugify(job.title)}-${slugify(partTxt)}${res.ext}`, i + 1, total, proj.duration, res.savedPath, res.size);
+        // v1.0.67/69: file *-thumb.jpg + intro thumbnail dari gambar yang sama
+        await simpanThumbnailPart(direct?.dir || null, th?.url, `${slugify(job.title)}-${slugify(partTxt)}`);
         markSegDone(vi, i, total);
       } catch (e) {
         console.error(`Export gagal: ${job.title} ${partTxt}`, e);
@@ -1822,17 +1897,29 @@ export async function runBatchExport(assetIds: string[]) {
             await ensureCoverAsset(job.asset, true, job.frameTimes[i % job.frameTimes.length]);
             coverAssetId = useEditor.getState().cover.coverAssetId;
           }
+          // v1.0.69: gambar thumbnail part (poster + badge ber-frame) utk INTRO
+          // ±1 dtk DI DALAM video + file *-thumb.jpg; gagal → tanpa intro
+          const thLegacy = await buatAssetThumbnail(
+            useEditor.getState().assets.find((a) => a.id === coverAssetId),
+            partLabel(pl.labelStyle, i + 1, ranges.length, false),
+            `Thumbnail ${partTxt}`,
+          );
           const tempState = {
             ...useEditor.getState(),
             clips: coverAssetId ? [clip, baseClip({ trackId: "batch-video", kind: "image", assetId: coverAssetId, start: 0, duration: 0, label: "cover-holder" })] : ([clip] as Clip[]),
             tracks,
-            assets: useEditor.getState().assets,
+            assets: (() => {
+              // v1.0.69: asset thumbnail part utk intro di dalam video (jalur legacy)
+              const thL = thLegacy;
+              return thL ? [...useEditor.getState().assets, thL] : useEditor.getState().assets;
+            })(),
             cover: { ...useEditor.getState().cover, coverAssetId },
             texts: { ...useEditor.getState().texts, title: job.title, description: pl.description, labelStyle: pl.labelStyle },
           };
           const proj = buildSplitProject(tempState, i + 1, ranges.length, r.start, r.end, {
             persistText: pl.titleDuringVideo,
             subs: tlSubs,
+            thumbnailAssetId: thLegacy?.id,
           });
           useEditor.setState({ clips: proj.clips, tracks: proj.tracks, assets: proj.assets });
           engine.pause();
@@ -1851,6 +1938,12 @@ export async function runBatchExport(assetIds: string[]) {
           });
           const label = partLabel(pl.labelStyle, i + 1, ranges.length, true);
           await blobResult(blob, `${slugify(job.title)}-${slugify(label)}${fmt.ext}`, i + 1, ranges.length, proj.duration);
+          // v1.0.67/69: file *-thumb.jpg dari gambar thumbnail yang sama dgn intro
+          await simpanThumbnailPart(
+            s.exportDir && isDesktopFS() ? s.exportDir : null,
+            thLegacy?.url,
+            `${slugify(job.title)}-${slugify(label)}`,
+          );
         }
         jobProgress[vi] = 1;
         doneCount++;

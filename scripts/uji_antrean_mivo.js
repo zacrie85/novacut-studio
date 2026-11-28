@@ -75,10 +75,24 @@ harus(cov2.includes("export async function thumbnailPartDataURL"), "fungsi thumb
 harus(cov2.includes("h * 0.58 - bh / 2"), "badge posisinya sedikit di bawah tengah poster (0.58)");
 harus(cov2.includes("kotakBulat(bx, by, bw, bh, r);") && cov2.includes("strokeStyle = \"#ffffff\";"), "badge diberi FRAME mengelilingi tulisan (frame ganda putih)");
 harus(exp.includes("async function simpanThumbnailPart"), "helper simpanThumbnailPart ada di exporter.ts");
-harus(exp.includes("partLabel(labelStyle, idx, total, false)"), "teks badge memakai label part/episode pilihan pengguna");
+harus(exp.includes("async function buatAssetThumbnail") && exp.includes("thumbnailPartDataURL(cov.url, badge)"), "badge dari ASSET poster/cover video itu sendiri (buatAssetThumbnail)");
 const nPanggil = (exp.match(/simpanThumbnailPart\(/g) || []).length;
 harus(nPanggil >= 3, `thumbnail disimpan di jalur Turbo + jalur Legacy setelah tiap part tersimpan (ditemukan ${nPanggil}×)`);
-harus(exp.includes("thumbnailPartDataURL(asset.url, badge)"), "thumbnail diambil dari ASSET poster/cover video itu sendiri");
+const nPanggilTh = (exp.match(/buatAssetThumbnail\(/g) || []).length;
+harus(nPanggilTh >= 4, `asset thumbnail dibuat di 3 jalur (Turbo, Legacy, export&split tunggal) — ditemukan ${nPanggilTh}×`);
+
+console.log("(1g) statis — INTRO THUMBNAIL di dalam video: 1 dtk thumbnail → cover → isi (v1.0.69):");
+harus(exp.includes("thumbnailAssetId?: string;"), "opsi thumbnailAssetId ada di SplitProjectOptions");
+harus(exp.includes("const intro = shift > 0 && opts?.thumbnailAssetId ? 1 : 0;"), "intro ±1 dtk aktif hanya saat cover aktif + asset thumbnail siap");
+harus(exp.includes('label: "Thumbnail Part",'), "klip THUMBNAIL di DETIK PERTAMA (0..intro), tanpa efek agar badge tajam");
+harus(exp.includes("assetId: st.cover.coverAssetId,") && exp.includes("start: intro,"), "klip COVER digeser ke belakang thumbnail (mulai di detik ke-1)");
+harus(exp.includes("start: 0.15 + intro,"), "teks judul/part di cover ikut bergeser setelah thumbnail");
+harus(exp.includes("const contentStart = shift + intro;"), "teks part/judul saat video mulai SETELAH intro + cover");
+const nGeser = (exp.match(/\+ shift \+ intro/g) || []).length;
+harus(nGeser >= 2, `klip isi+audio (loop) dan subtitle digeser sebesar intro (ditemukan ${nGeser}×)`);
+harus(exp.includes("duration: intro + shift + (rangeEnd - rangeStart)"), "durasi proyek = intro + cover + isi (render mencakup semuanya)");
+harus(exp.includes("thumbnailAssetId: th?.id") && exp.includes("thumbnailAssetId: thLegacy?.id") && exp.includes("thumbnailAssetId: thSingle?.id"), "3 jalur render (Turbo, Legacy, tunggal) menyisipkan intro thumbnail");
+harus(exp.includes("th?.url,") || exp.includes("simpanThumbnailPart(direct?.dir || null, th?.url,"), "file *-thumb.jpg memakai gambar yang SAMA dengan intro (tanpa hitung ulang)");
 
 console.log("(1f) statis — panen TANPA CORS + pengamat mutasi + sha256 (v1.0.68):");
 harus(!main.includes('mode: "cors"'), "KETERGANTUNGAN CORS DIHAPUS — v1.0.66 memakai fetch cors di halaman yang selalu gagal di CDN Mivo → penjaga mati");
