@@ -59,16 +59,39 @@ harus(main.includes("cobaOtomasiT") && main.includes("!mivoStudioOtomasi.selesai
 harus(!/dulu jendela lama dipakai ulang/i.test(main.split("v1.0.64")[1] || ""), "komentar menjelaskan celah v1.0.63");
 
 console.log("(1d) statis — sidik piksel poster + batch BERURUTAN saat Mivo (v1.0.66):");
-harus(main.includes("const skripSidik = `(async (u)") || main.includes("const skripSidik = `(async (u) =>"), "skrip sidik piksel (aHash 8×8) ada di main.cjs");
-harus(main.includes("createImageBitmap") && main.includes("getImageData"), "hash dihitung dari piksel asli (fetch → bitmap → kanvas 8×8)");
+harus(main.includes("const skripSidik = `(async (dataUrl)"), "skrip sidik piksel (aHash 8×8) ada di main.cjs");
+harus(main.includes("createImageBitmap") && main.includes("getImageData"), "hash dihitung dari piksel asli (bitmap → kanvas 8×8)");
 harus(main.includes("const hashJauh = (a, b)") && main.includes("beda <= 8"), "pencocokan hash dgn jarak Hamming ≤ 8 (tahan resampling)");
 harus(main.includes("const hashSudahAda = (h)") && main.includes("selesaiHash"), "kandidat panen ditolak bila sidik pikselnya sudah pernah tercatat");
-harus(main.includes("selesaiHash.push(baru.h);"), "sidik poster terpanen dicatat SELAMANYA (bukan cuma URL)");
-harus(main.includes("h: await ("), "snapshot dini juga merekam sidik piksel (bukan hanya URL)");
+harus(main.includes("selesaiHash.push(h);"), "sidik poster terpanen dicatat SELAMANYA (bukan cuma URL)");
 const exp = fs.readFileSync("src/lib/editor/exporter.ts", "utf8");
 harus(exp.includes("const mivoUrut = prefsAI?.provider === \"mivo\";"), "penyedia Mivo terdeteksi di runBatchExport");
 harus(exp.includes("const MAX_CONC = mivoUrut ? 1 :") && exp.includes("const PREP_CONC = mivoUrut ? 1 :"), "batch Mivo BERURUTAN: 1 pekerja + 1 prep (tanpa paralel antar video)");
 harus(exp.includes("Jeda 3 dtk — memberi waktu poster Mivo video sebelumnya"), "jeda 3 dtk antar video (permintaan pengguna)");
+
+console.log("(1e) statis — thumbnail part/episode dari poster (v1.0.67):");
+const cov2 = fs.readFileSync("src/lib/editor/covers.ts", "utf8");
+harus(cov2.includes("export async function thumbnailPartDataURL"), "fungsi thumbnailPartDataURL ada di covers.ts");
+harus(cov2.includes("h * 0.58 - bh / 2"), "badge posisinya sedikit di bawah tengah poster (0.58)");
+harus(cov2.includes("kotakBulat(bx, by, bw, bh, r);") && cov2.includes("strokeStyle = \"#ffffff\";"), "badge diberi FRAME mengelilingi tulisan (frame ganda putih)");
+harus(exp.includes("async function simpanThumbnailPart"), "helper simpanThumbnailPart ada di exporter.ts");
+harus(exp.includes("partLabel(labelStyle, idx, total, false)"), "teks badge memakai label part/episode pilihan pengguna");
+const nPanggil = (exp.match(/simpanThumbnailPart\(/g) || []).length;
+harus(nPanggil >= 3, `thumbnail disimpan di jalur Turbo + jalur Legacy setelah tiap part tersimpan (ditemukan ${nPanggil}×)`);
+harus(exp.includes("thumbnailPartDataURL(asset.url, badge)"), "thumbnail diambil dari ASSET poster/cover video itu sendiri");
+
+console.log("(1f) statis — panen TANPA CORS + pengamat mutasi + sha256 (v1.0.68):");
+harus(!main.includes('mode: "cors"'), "KETERGANTUNGAN CORS DIHAPUS — v1.0.66 memakai fetch cors di halaman yang selalu gagal di CDN Mivo → penjaga mati");
+harus(main.includes("const skripSidik = `(async (dataUrl) =>"), "hash kini dari dataURL byte (dikirim main → halaman), bukan fetch URL CDN");
+harus(main.includes("data:application/octet-stream;base64"), "byte diubah jadi dataURL utk di-hash di halaman (createImageBitmap tanpa CORS)");
+harus(main.includes("const sidikDariBytes = async (buf)") && main.includes("const sidikDariUrl = async (url)"), "hash dari BYTE gambar: main unduh (fetch Node tak kenal CORS) → halaman hitung aHash");
+harus(main.includes("const skripPanenBaru = `(() =>") && main.includes("new MutationObserver") && main.includes("window.__ncPanen"), "PENGAMAT MUTASI: hanya img yang muncul/berubah src SETELAH otomasi mulai yang bisa jadi kandidat");
+harus(main.includes("window.__ncPanenTGen = Date.now();"), "waktu klik Generate dicatat (tGen) utk batas kandidat baru");
+harus(main.includes("!lama.has(img.src) && panen.has(img.src)"), "kandidat panen wajib tercatat pengamat mutasi + bukan URL lama");
+harus(main.includes('crypto.createHash("sha256")') && main.includes("selesaiBytes?.has(sha)"), "LAYER 2: sha256 byte kandidat dibanding dgn poster terpanen (byte sama → ditolak)");
+harus(main.includes("selesaiBytes = mivoStudioOtomasi.selesaiBytes || new Set();"), "set sha256 poster terpanen diinisialisasi per sesi");
+harus(main.includes("const h = await sidikDariUrl(s);"), "snapshot dini meng-hash gambar awal via MAIN (tanpa CORS)");
+harus(main.includes("lanjut menunggu hasil BARU"), "kandidat ditolak → poll TETAP MENUNGGU hasil yang benar-benar baru (bukan terima langsung)");
 
 console.log("(2) perilaku antrean FIFO (simulasi):");
 const buatRantai = () => {

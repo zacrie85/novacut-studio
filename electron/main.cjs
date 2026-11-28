@@ -5,6 +5,7 @@ const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, shell, clipboar
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const ROOT = path.join(__dirname, "..", "out");
 
@@ -893,46 +894,70 @@ function registerFSIpc() {
         jalankanOtomasi();
       }
     }
-    // v1.0.60: PANEN HASIL dari halaman studio — img besar BARU (bukan yang sudah
-    // tampil saat otomasi dimulai) → unduh langsung dari CDN; tak perlu simpan manual
+    // v1.0.60/68: PANEN HASIL dari halaman studio — pertahanan 3 LAPIS agar
+    // poster lama MUSTAHIL terpanen (penyebab cover tertukar antar video):
+    //  L1 PENGAMAT MUTASI: kandidat wajib img yang MUNCUL/berubah src SETELAH
+    //     otomasi mulai (window.__ncPanen) — poster lama di History/kanvas tidak
+    //     lolos, betapapun lambat ia dimuat atau URL-nya berbentuk apa pun;
+    //  L2 SHA256 BYTE: kandidat yang byte-nya persis sama dgn poster terpanen
+    //     ditolak (fetch Node — tanpa CORS);
+    //  L3 SIDIK PIKSEL: kandidat dgn aHash 8×8 kembar dgn poster tercatat
+    //     (jarak Hamming ≤ 8 — tahan resampling) ditolak. Kandidat ditolak
+    //     dicatat URL-nya lalu poll LANJUT MENUNGGU hasil yang benar-benar baru.
     if (mivoStudioWin && !mivoStudioWin.isDestroyed()) {
       try {
-        // v1.0.66: filter URL lama dijalan-kan DI DALAM HALAMAN, tiap kandidat
-        // dihitung SIDIK PIKSELNYA → poster lama (History/kanvas, URL berapa pun)
-        // ditolak bila sidiknya sudah pernah tercatat — inilah penjaga utama agar
-        // cover TIDAK SALING TERTUKAR antar video
         const lamaUrl = mivoStudioOtomasi?.selesaiImg;
         const urls = await mivoStudioWin.webContents.executeJavaScript(
-          `(async () => { const lama = new Set(${JSON.stringify(lamaUrl ? [...lamaUrl] : [])}); const out = []; try { for (const img of document.querySelectorAll("img")) { try { if (img.naturalWidth >= 512 && img.naturalHeight >= 512 && /^https?:/i.test(img.src) && !lama.has(img.src)) out.push({ s: img.src, a: img.naturalWidth * img.naturalHeight, h: await (${skripSidik})(img.src) }); } catch {} } } catch {} return out; })()`,
+          `(async () => { const lama = new Set(${JSON.stringify(lamaUrl ? [...lamaUrl] : [])}); const panen = window.__ncPanen || new Map(); const out = []; try { for (const img of document.querySelectorAll("img")) { try { if (img.naturalWidth >= 512 && img.naturalHeight >= 512 && /^https?:/i.test(img.src) && !lama.has(img.src) && panen.has(img.src)) out.push({ s: img.src, a: img.naturalWidth * img.naturalHeight }); } catch {} } } catch {} return out; })()`,
           true,
         );
         const baru = (urls || [])
-          .filter((u) => u && u.s && !/logo|icon|avatar|banner|thumb|sprite/i.test(u.s) && !hashSudahAda(u.h))
+          .filter((u) => u && u.s && !/logo|icon|avatar|banner|thumb|sprite/i.test(u.s))
           .sort((a, z) => z.a - a.a)[0];
         if (baru) {
           const r = await fetch(baru.s, { signal: AbortSignal.timeout(30000) });
           if (r.ok) {
             const ab = await r.arrayBuffer();
             if (ab.byteLength > 30000) {
-              const ct = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
-              // v1.0.64/66: URL + SIDIK PIKSEL hasil yang SUDAH dipanen dicatat
-              // SELAMANYA — poster yang sama tak bisa terpanen dua kali, kapan pun
-              // dan dalam URL apa pun ia tampil lagi (celah utama v1.0.63/65:
-              // video berikutnya dapat poster video sebelumnya dalam hitungan detik)
-              try { mivoStudioOtomasi?.selesaiImg?.add(baru.s); } catch {}
-              if (baru.h) {
-                mivoStudioOtomasi.selesaiHash = mivoStudioOtomasi.selesaiHash || [];
-                mivoStudioOtomasi.selesaiHash.push(baru.h);
+              const buf = Buffer.from(ab);
+              const sha = crypto.createHash("sha256").update(buf).digest("hex");
+              const catatLama = () => {
+                try { mivoStudioOtomasi?.selesaiImg?.add(baru.s); } catch {}
+              };
+              if (mivoStudioOtomasi?.selesaiBytes?.has(sha)) {
+                // L2: byte persis sama dgn poster yang sudah dipanen → poster lama
+                catatLama();
+                statusMivo("🔍 kandidat panen = poster lama (byte sama) — diabaikan, lanjut menunggu hasil BARU…", false);
+              } else {
+                // L3: sidik piksel dari BYTE kandidat (di-hash di halaman via
+                // dataURL — tanpa CORS; v1.0.66 pakai fetch cors yang selalu gagal)
+                const h = await sidikDariBytes(buf);
+                if (h && hashSudahAda(h)) {
+                  catatLama();
+                  mivoStudioOtomasi.selesaiHash = mivoStudioOtomasi.selesaiHash || [];
+                  mivoStudioOtomasi.selesaiHash.push(h);
+                  statusMivo("🔍 kandidat panen = poster lama (sidik piksel sama) — diabaikan, lanjut menunggu hasil BARU…", false);
+                } else {
+                  const ct = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
+                  // terima → catat URL + sidik + sha SELAMANYA: poster yang sama
+                  // tak bisa terpanen dua kali, kapan pun dan dalam URL apa pun
+                  try { mivoStudioOtomasi?.selesaiImg?.add(baru.s); } catch {}
+                  if (h) {
+                    mivoStudioOtomasi.selesaiHash = mivoStudioOtomasi.selesaiHash || [];
+                    mivoStudioOtomasi.selesaiHash.push(h);
+                  }
+                  try { mivoStudioOtomasi?.selesaiBytes?.add(sha); } catch {}
+                  // v1.0.62: hasil juga DISIMPAN ke folder NOVACUT-Mivo (HASIL-*.jpg/png)
+                  const extH = ct.indexOf("png") >= 0 ? "png" : ct.indexOf("webp") >= 0 ? "webp" : "jpg";
+                  try { fs.writeFileSync(path.join(b.dir, `HASIL-${Date.now()}.${extH}`), buf); } catch {}
+                  mivoBridge = null;
+                  statusMivo(`✓ Hasil BARU Mivo dipanen (sidik ${h || "n/a"}; ${Math.round(buf.length / 1024)} KB) + disimpan ke folder NOVACUT-Mivo!`, true);
+                  // v1.0.63: hasil sudah masuk app → tutup studio otomatis (giliran
+                  // berikutnya membuka lagi sendiri; export/split lanjut tanpa menunggu)
+                  tutupStudioMivoOtomatis();
+                  return { done: true, image: `data:${ct};base64,${buf.toString("base64")}` };
+                }
               }
-              // v1.0.62: hasil juga DISIMPAN ke folder NOVACUT-Mivo (HASIL-*.jpg/png)
-              const extH = ct.indexOf("png") >= 0 ? "png" : ct.indexOf("webp") >= 0 ? "webp" : "jpg";
-              try { fs.writeFileSync(path.join(b.dir, `HASIL-${Date.now()}.${extH}`), Buffer.from(ab)); } catch {}
-              mivoBridge = null;
-              statusMivo("✓ Hasil Mivo dipanen otomatis + disimpan ke folder NOVACUT-Mivo!", true);
-              // v1.0.63: hasil sudah masuk app → tutup studio otomatis (giliran
-              // berikutnya membuka lagi sendiri; export/split lanjut tanpa menunggu)
-              tutupStudioMivoOtomatis();
-              return { done: true, image: `data:${ct};base64,${Buffer.from(ab).toString("base64")}` };
             }
           }
         }
@@ -1119,6 +1144,7 @@ function registerFSIpc() {
         }
       }
     } catch (e) { res.catatan.push("generate: " + e.message); }
+    try { window.__ncPanenTGen = Date.now(); } catch (e) {}
     return res;
   })()`;
   const jalankanOtomasi = async () => {
@@ -1134,6 +1160,12 @@ function registerFSIpc() {
       if (o.selesai.has("otomasi")) return;
       o.selesai.add("otomasi");
       statusMivo("🤖 Otomasi dimulai: AI Image → unggah referensi → model → prompt → Generate…", true);
+      // v1.0.68: pasang pengamat mutasi SEBELUM Generate — hanya img yang muncul/
+      // berubah src SETELAH titik ini yang bisa dianggap hasil generasi
+      try {
+        const pasang = await mivoStudioWin.webContents.executeJavaScript(skripPanenBaru, true);
+        if (pasang === "ok") statusMivo("👀 Pengamat hasil terpasang — hanya gambar yang MUNCUL SETELAH Generate yang dipanen", false);
+      } catch {}
       const regModel = o.model === "musik" ? "/minimax\\s*h3|minimax/i" : "/flux\\s*3?\\s*klein|flux/i";
       const r = await mivoStudioWin.webContents.executeJavaScript(skripOtomasi(regModel, JSON.stringify(o.prompt || ""), JSON.stringify(o.imageB64 || "")), true);
       if (r) {
@@ -1151,15 +1183,70 @@ function registerFSIpc() {
       statusMivo("otomasi: " + String((e && e.message) || e).slice(0, 120), false);
     }
   };
-  // v1.0.66: SIDIK JARI PIKSEL — hash rata-rata 8×8 (aHash 64-bit) dari gambar.
-  // URL string TIDAK CUKUP: poster yang sama tampil lagi di History/kanvas halaman
-  // segar dengan URL BERBEDA (ukuran/param beda) → lolos cek URL → giliran
-  // berikutnya memanen poster lama → cover SALING TERTUKAR antar video (keluhan
-  // pengguna v1.0.65: "posternya tercetak 3 tapi cover yang dipakai saling
-  // tertukar"). aHash: fetch CORS → createImageBitmap → kanvas 8×8 grayscale →
-  // banding tiap piksel dgn rata-rata → 64 bit → 16 heksa. Gambar yang sama
-  // dalam ukuran apa pun menghasilkan hash yang sama.
-  const skripSidik = `(async (u) => { try { const r = await fetch(u, { mode: "cors" }); if (!r.ok) return ""; const bmp = await createImageBitmap(await r.blob()); const c = document.createElement("canvas"); c.width = 8; c.height = 8; const x = c.getContext("2d"); if (!x) return ""; x.drawImage(bmp, 0, 0, 8, 8); bmp.close && bmp.close(); const d = x.getImageData(0, 0, 8, 8).data; const g = []; for (let i = 0; i < 64; i++) { const j = i * 4; g.push((d[j] + d[j + 1] + d[j + 2]) / 3); } let av = 0; for (let i = 0; i < 64; i++) av += g[i]; av /= 64; let h = ""; for (let k = 0; k < 16; k++) { let n = 0; for (let b = 0; b < 4; b++) if (g[k * 4 + b] >= av) n |= (1 << b); h += n.toString(16); } return h; } catch (e) { return ""; } })`;
+  // v1.0.68: SIDIK PIKSEL TANPA CORS — v1.0.66 menghitung hash via fetch(mode
+  // "cors") DI DALAM HALAMAN; CDN Mivo ternyata tidak mengirim header CORS →
+  // fetch gagal diam-diam → hash selalu kosong → penjaga piksel MATI → poster
+  // lama di History (URL berbeda, ukuran beda) lolos dan terpanena tiap giliran
+  // → SEMUA video memakai poster video PERTAMA (keluhan pengguna v1.0.67:
+  // "cover yang pertama tetap di pakai pada video ke 2 dan seterusnya"). Kini
+  // BYTE gambar diunduh oleh MAIN (fetch Node — tidak kenal CORS) lalu
+  // dikirim ke halaman sebagai dataURL → createImageBitmap → kanvas 8×8
+  // grayscale → 64-bit aHash → 16 heksa. Tidak bergantung pada CORS sama sekali.
+  const skripSidik = `(async (dataUrl) => { try { const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob()); const c = document.createElement("canvas"); c.width = 8; c.height = 8; const x = c.getContext("2d"); if (!x) return ""; x.drawImage(bmp, 0, 0, 8, 8); bmp.close && bmp.close(); const d = x.getImageData(0, 0, 8, 8).data; const g = []; for (let i = 0; i < 64; i++) { const j = i * 4; g.push((d[j] + d[j + 1] + d[j + 2]) / 3); } let av = 0; for (let i = 0; i < 64; i++) av += g[i]; av /= 64; let h = ""; for (let k = 0; k < 16; k++) { let n = 0; for (let b = 0; b < 4; b++) if (g[k * 4 + b] >= av) n |= (1 << b); h += n.toString(16); } return h; } catch (e) { return ""; } })`;
+  /** hash 64-bit dari BYTES gambar (di-hash di halaman Mivo via dataURL — tanpa CORS) */
+  const sidikDariBytes = async (buf) => {
+    try {
+      if (!mivoStudioWin || mivoStudioWin.isDestroyed()) return "";
+      const dataUrl = `data:application/octet-stream;base64,${buf.toString("base64")}`;
+      const h = await mivoStudioWin.webContents.executeJavaScript(`(${skripSidik})(${JSON.stringify(dataUrl)})`, true);
+      return typeof h === "string" ? h : "";
+    } catch {
+      return "";
+    }
+  };
+  /** unduh URL (fetch Node, tanpa CORS) → hash 64-bit */
+  const sidikDariUrl = async (url) => {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
+      if (!r.ok) return "";
+      const ab = await r.arrayBuffer();
+      if (ab.byteLength < 1000) return "";
+      return await sidikDariBytes(Buffer.from(ab));
+    } catch {
+      return "";
+    }
+  };
+  // v1.0.68: PENGAMAT MUTASI di halaman — mencatat WAKTU setiap <img> yang
+  // MUNCUL atau berubah src SETELAH otomasi mulai (window.__ncPanen) + daftar
+  // src yang SUDAH ada sebelumnya (window.__ncAwal). Kandidat panen wajib ada
+  // di __ncPanen → poster lama di History/kanvas (betapapun lambat ia dimuat,
+  // URL berapa pun) tak mungkin dianggap hasil generasi baru.
+  const skripPanenBaru = `(() => {
+  try {
+    if (window.__ncPanen) return "sudah";
+    window.__ncPanen = new Map();
+    window.__ncAwal = new Set();
+    const rekam = (el) => { try { if (el && el.tagName === "IMG" && el.src && /^https?:/i.test(el.src)) { if (!window.__ncPanen.has(el.src)) window.__ncPanen.set(el.src, Date.now()); } } catch (e) {} };
+    try { for (const img of document.querySelectorAll("img")) { try { if (img.src && /^https?:/i.test(img.src)) window.__ncAwal.add(img.src); } catch (e) {} } } catch (e) {}
+    const obs = new MutationObserver((muts) => {
+      try {
+        for (const m of muts) {
+          if (m.type === "attributes" && m.target && m.target.tagName === "IMG") rekam(m.target);
+          if (m.type === "childList") {
+            for (const n of m.addedNodes) {
+              if (n && n.nodeType === 1) {
+                if (n.tagName === "IMG") rekam(n);
+                else if (n.querySelectorAll) { try { for (const im of n.querySelectorAll("img")) rekam(im); } catch (e) {} }
+              }
+            }
+          }
+        }
+      } catch (e) {}
+    });
+    obs.observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+    return "ok";
+  } catch (e) { return "gagal"; }
+})()`;
   // jarak Hamming ≤ 8 dari 64 bit → gambar sama walau di-resample/tajam beda tipis
   const hashJauh = (a, b) => {
     if (!a || !b || a.length !== b.length) return false;
@@ -1188,14 +1275,21 @@ function registerFSIpc() {
   const snapshotImgLama = async () => {
     try {
       if (!mivoStudioWin || mivoStudioWin.isDestroyed()) return;
-      const snap = await mivoStudioWin.webContents.executeJavaScript(`(async () => { const out = []; try { for (const img of document.querySelectorAll("img")) { try { if (img.naturalWidth >= 512 && img.naturalHeight >= 512 && /^https?:/i.test(img.src)) out.push({ s: img.src, h: await (${skripSidik})(img.src) }); } catch {} } } catch {} return out; })()`, true);
+      const snap = await mivoStudioWin.webContents.executeJavaScript('(() => { const out = []; try { for (const img of document.querySelectorAll("img")) { try { if (img.naturalWidth >= 512 && img.naturalHeight >= 512 && /^https?:/i.test(img.src)) out.push(img.src); } catch {} } } catch {} return out; })()', true);
       const o = mivoStudioOtomasi;
       if (o && Array.isArray(snap)) {
         o.selesaiImg = o.selesaiImg || new Set();
         o.selesaiHash = o.selesaiHash || [];
-        for (const p of snap) {
-          if (p && p.s) o.selesaiImg.add(p.s);
-          if (p && p.h && !(o.selesaiHash.some((x) => hashJauh(x, p.h)))) o.selesaiHash.push(p.h);
+        // v1.0.68: snapshot PERTAMA giliran ini = batas "gambar awal" — kandidat
+        // panen harus BUKAN bagian set ini (poster lama, History, hasil lama)
+        if (!o.awalSrc) o.awalSrc = new Set(snap);
+        for (const s of snap) {
+          if (o.selesaiImg.has(s)) continue;
+          o.selesaiImg.add(s);
+          // v1.0.68: hash dihitung MAIN dari byte (tanpa CORS) — v1.0.66 memakai
+          // fetch cors di halaman yang selalu gagal → hash kosong → penjaga mati
+          const h = await sidikDariUrl(s);
+          if (h && !(o.selesaiHash.some((x) => hashJauh(x, h)))) o.selesaiHash.push(h);
         }
       }
     } catch {}
@@ -1209,9 +1303,13 @@ function registerFSIpc() {
         if (imageB64) mivoStudioOtomasi.imageB64 = imageB64;
         mivoStudioOtomasi.selesai.delete("otomasi");
         mivoStudioOtomasi.selesaiImg = mivoStudioOtomasi.selesaiImg || new Set();
-        // v1.0.66: daftar sidik piksel poster yang SUDAH dipanen/tampil — bertahan
-        // sepanjang sesi agar poster lama tak mungkin terpanen utk video lain
+        // v1.0.66/68: daftar sidik piksel poster yang SUDAH dipanen/tampil —
+        // bertahan sepanjang sesi agar poster lama tak mungkin terpanen utk video
+        // lain; selesaiBytes = sha256 byte poster terpanen; awalSrc = src halaman
+        // awal giliran INI (direset tiap giliran oleh pengamat mutasi)
         mivoStudioOtomasi.selesaiHash = mivoStudioOtomasi.selesaiHash || [];
+        mivoStudioOtomasi.selesaiBytes = mivoStudioOtomasi.selesaiBytes || new Set();
+        mivoStudioOtomasi.awalSrc = null;
         // v1.0.64: JENDELA BARU utk TIAP giliran poster (keluhan pengguna:
         // "tanpa ada nya pembukaan baru untuk browser mivo nya" — dulu jendela
         // lama dipakai ulang dgn loadURL → halaman penuh sisa giliran sebelumnya).
