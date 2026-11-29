@@ -144,18 +144,18 @@ const store = fs.readFileSync("src/lib/editor/store.ts", "utf8");
 harus(store.includes('fontAuto: "display", titleSize: 0.02, descSize: 0.01, partSize: 0.02'), "store awal memakai gaya teks baru (sebelum hidrasi localStorage)");
 // Upgrade 2 — thumbnail tidak masuk folder hasil split (sudah di seksi 1e)
 
-console.log("(1j) statis — V1.0.72: model MUSIK (Minimax H3) kini benar-benar dipilih di studio:");
-harus(main.includes('minimax|hailuo/i" : "/flux'), "regex model musik diperluas: Minimax H3 / MiniMax-H3 / Hailuo (film tetap FLUX Klein)");
+console.log("(1j) statis — V1.0.73: model dipilih via DROPDOWN ANGKA per kartu (bukti 2 screenshot pengguna):");
 harus(main.includes("const inginMusik = o.model === \"musik\";"), "pilihan model dari renderer (localStorage novacut.mivoModel) dibaca di otomasi");
-harus(main.includes("JSON.stringify(inginMusik)), true)"), "argumen ke-4 skipGen dikirim ke skripOtomasi");
+harus(main.includes("JSON.stringify(inginMusik)), true)"), "argumen ke-4 skipGen dikirim ke skripOtomasi (sekaligus penentu target kartu)");
 harus(main.includes("(regModel, promptJson, imgJson, skipGenJson)"), "skripOtomasi terima argumen skipGenJson");
-harus(main.includes("const skipGen = ${skipGenJson} === true && !res.model;"), "PENJAGA KREDIT: Generate DILEWATI bila model MUSIK tak terpilih otomatis (dulu tetap Generate dgn FLUX Klein = poster salah model)");
-harus(main.includes("if (tb && !skipGen)"), "klik Generate dijaga skipGen (tidak jalan saat model salah)");
-harus(main.includes("const kandidatModel = (re) =>") && main.includes("const klikNyata = (el) =>"), "helper kandidatModel + klik NYATA (pointer+mouse+click) ada di skrip");
-harus(main.includes("i < 4 && !res.model"), "pemilihan model diulang sampai 4×");
-harus(main.includes("change\\\\s*model/i") && main.includes("klikNyata(p); await sleep(1200); break; }"), "daftar model DIBUKA dulu (pemicu change/select model + chip model aktif) sebelum klik item");
-harus(main.includes("Generate OTOMATIS DILEWATI"), "pesan status jelas: model musik gagal dipilih → generate dilewati, pilih manual");
-harus(fs.readFileSync("src/components/editor/AIKeyCard.tsx", "utf8").includes("otomasi kini BUKA daftar model"), "kartu AI menjelaskan perilaku baru pemilihan model");
+harus(main.includes("const inginMusik = ${skipGenJson} === true;") && main.includes("const reIngin = inginMusik ? /minimax") && main.includes("const reLain = inginMusik ? /flux/i : /minimax|hailuo/i;"), "target kartu dari skipGen: musik → Minimax/Hailuo dgn FLUX sbg model lain; film → FLUX Klein dgn Minimax sbg model lain");
+harus(main.includes("const kartuModel = (re) =>") && main.includes("for (const sel of [...document.querySelectorAll(\"select\")]"), "model dicari lewat <select> DI DALAM kartu model (bukan klik nama)");
+harus(main.includes("t.length < 400 && re.test(t) && !reLain.test(t)"), "kartu wajib memuat nama target & TIDAK memuat nama model lain (wadah semua kartu otomatis ditolak)");
+harus(main.includes("res.model = setSel(km, \"1\")") && main.includes("setSel(kl, \"0\")"), "dropdown angka: kartu target di-set 1, kartu model lain di-set 0 (anti dobel tagihan)");
+harus(main.includes("HTMLSelectElement.prototype") && main.includes("String(sel.value) === String(v)"), "set nilai pakai setter native + VERIFIKASI sel.value setelah event change");
+harus(main.includes("const skipGen = ${skipGenJson} === true && !res.model;") && main.includes("if (tb && !skipGen)"), "PENJAGA KREDIT tetap: Generate DILEWATI bila dropdown Minimax H3 tak bisa di-set (dulu Generate jalan dgn FLUX)");
+harus(main.includes("dropdown angka") && main.includes("kartu Minimax H3 → angka 1"), "pesan status memandu atur ANGKA dropdown (Minimax H3 → 1, FLUX 3 Klein → 0), bukan klik nama");
+harus(fs.readFileSync("src/components/editor/AIKeyCard.tsx", "utf8").includes("DROPDOWN ANGKA di kartu model"), "kartu AI menjelaskan cara baru pemilihan model");
 
 console.log("(2) perilaku antrean FIFO (simulasi):");
 const buatRantai = () => {

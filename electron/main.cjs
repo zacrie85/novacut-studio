@@ -1063,9 +1063,7 @@ function registerFSIpc() {
       if (els[0]) { els[0].click(); return true; }
       return false;
     };
-    // v1.0.72: klik NYATA (urutan pointer+mouse+click) utk memilih model &
-    // membuka daftar model — dulu model hanya .click() biasa sekali; kontrol
-    // daftar model Mivo sering merespons event pointer, bukan click sintetis
+    // v1.0.73: klik NYATA (urutan pointer+mouse+click) — dipakai langkah lain
     const klikNyata = (el) => {
       const r = el.getBoundingClientRect();
       const o = { bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, view: window };
@@ -1073,7 +1071,6 @@ function registerFSIpc() {
         try { el.dispatchEvent(t.indexOf("pointer") === 0 && window.PointerEvent ? new PointerEvent(t, o) : new MouseEvent(t, o)); } catch {}
       }
     };
-    const kandidatModel = (re) => [...document.querySelectorAll('button,[role="button"],li,div,span,label')].filter((e) => tampil(e) && re.test((e.textContent || "").trim()) && (e.textContent || "").trim().length < 90).sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
     const ungguh = (inp) => {
       const b64 = ${imgJson};
       if (!inp || !b64) return false;
@@ -1098,30 +1095,50 @@ function registerFSIpc() {
       }
     } catch (e) { res.catatan.push("gambar: " + e.message); }
     await sleep(2500);
-    // v1.0.72: PILIH MODEL LEBIH PINTAR — keluhan pengguna: memilih "Musik →
-    // Minimax H3" tetap masuk FLUX Klein. Dulu item model hanya DIKLIK SEKALI
-    // dgn .click() biasa; bila daftar model masih TERTUTUP (dropdown), item
-    // "Minimax H3" belum ada di DOM → klik gagal → Generate jalan dgn model
-    // bawaan FLUX Klein (poster salah model + kredit terbuang). Untuk FILM tak
-    // terasa karena FLUX Klein memang model bawaan studio. Kini: klik NYATA,
-    // bila item tak ketemu → BUKA daftar model dulu (klik chip/pemicu umum),
-    // ulang sampai 4×; bila tetap gagal dgn model MUSIK → Generate DILEWATI
-    // (skipGen) agar tidak memakai model salah — pengguna pilih manual, hasil
+    // v1.0.73: PILIH MODEL = SET DROPDOWN ANGKA per KARTU (bukan klik nama!)
+    // Bukti 2 screenshot pengguna: panel "Select models & configure each" pada
+    // studio Mivo menampilkan KARTU model berjejer (Z-Image Turbo / FLUX 3
+    // Klein / Minimax H3 / Seedream 5.5 / GPT Image 2.6) dan tiap kartu punya
+    // DROPDOWN ANGKA 0-5 di kanan — model TERPILIH = kartu yang angkanya 1
+    // (bawaan: FLUX 3 Klein = 1, Minimax H3 = 0). v1.0.72 salah sasaran:
+    // mengklik NAMA model ("Minimax H3") padahal judul kartu bukan kontrol →
+    // angka FLUX tetap 1 → Generate jalan dgn FLUX Klein. Kini: cari <select>
+    // di dalam kartu yang namanya cocok → SET ke 1 + verifikasi sel.value;
+    // kartu model lain (FLUX utk musik / Minimax utk film) di-SET ke 0 agar
+    // tidak dobel tagihan. Bila model MUSIK gagal di-set → Generate DILEWATI
+    // (skipGen) — pengguna atur angka manual (Minimax H3 → 1, FLUX → 0), hasil
     // tetap dipanen otomatis oleh pengamat.
     try {
-      const ingin = ${regModel};
-      for (let i = 0; i < 4 && !res.model; i++) {
-        let el = kandidatModel(ingin)[0];
-        if (!el) {
-          for (const re of [/change\\s*model/i, /select\\s*model/i, /^model$/i, /pilih\\s*model/i, /flux/i]) {
-            const p = kandidatModel(re)[0];
-            if (p) { klikNyata(p); await sleep(1200); break; }
+      const inginMusik = ${skipGenJson} === true;
+      const reIngin = inginMusik ? /minimax\\s*h3|minimax|hailuo/i : /flux\\s*3?\\s*klein|flux/i;
+      const reLain = inginMusik ? /flux/i : /minimax|hailuo/i;
+      // kartu = <select> yang pendahulunya memuat NAMA model target dan TIDAK
+      // memuat nama model lain (kartu induvidu hanya memuat satu nama;
+      // wadah "Select models & configure each" memuat semua → otomatis ditolak)
+      const kartuModel = (re) => {
+        for (const sel of [...document.querySelectorAll("select")].filter((s) => tampil(s))) {
+          let el = sel;
+          for (let up = 0; up < 6 && el; up++) {
+            const t = (el.textContent || "").trim();
+            if (t.length < 400 && re.test(t) && !reLain.test(t)) return sel;
+            el = el.parentElement;
           }
-          el = kandidatModel(ingin)[0];
         }
-        if (el) { klikNyata(el); await sleep(1100); res.model = true; }
-        else await sleep(1500);
-      }
+        return null;
+      };
+      const adaNilai = (sel, v) => [...(sel.options || [])].some((o) => String(o.value) === String(v) || (o.textContent || "").trim() === String(v));
+      const setSel = (sel, v) => {
+        Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value").set.call(sel, String(v));
+        sel.dispatchEvent(new Event("input", { bubbles: true }));
+        sel.dispatchEvent(new Event("change", { bubbles: true }));
+        return String(sel.value) === String(v);
+      };
+      const km = kartuModel(reIngin);
+      if (km && adaNilai(km, "1")) res.model = setSel(km, "1");
+      await sleep(700);
+      const kl = kartuModel(reLain);
+      if (kl && adaNilai(kl, "0")) setSel(kl, "0");
+      if (!res.model) res.catatan.push("dropdown angka model " + (inginMusik ? "Minimax H3" : "FLUX 3 Klein") + " tidak ketemu / tak bisa di-set ke 1");
     } catch (e) { res.catatan.push("model: " + e.message); }
     await sleep(800);
     try {
@@ -1211,9 +1228,9 @@ function registerFSIpc() {
       if (r) {
         statusMivo(r.aiImage ? "✓ Mode AI Image dipilih otomatis" : "○ Tab AI Image tak diklik (kemungkinan sudah aktif)", !!r.aiImage);
         statusMivo(r.image ? "✓ Frame referensi terunggah — edit mode aktif" : "⚠ Upload manual: Add reference image → REFERENSI-frame.png di folder NOVACUT-Mivo", !!r.image);
-        statusMivo(r.model ? `✓ Model dipilih otomatis${inginMusik ? " (Minimax H3)" : " (FLUX Klein)"}` : (inginMusik ? "⚠ Model MUSIK (Minimax H3) tidak bisa dipilih otomatis — Generate OTOMATIS DILEWATI agar tidak memakai model salah. Pilih Minimax H3 manual di daftar model lalu klik Generate — hasil tetap dipanen otomatis." : "⚠ Pilih model manual (klik namanya di daftar model)"), !!r.model);
+        statusMivo(r.model ? `✓ Model dipilih otomatis${inginMusik ? " — dropdown kartu Minimax H3 di-set 1 (FLUX 3 Klein → 0)" : " — dropdown kartu FLUX 3 Klein di-set 1"}` : (inginMusik ? "⚠ Dropdown angka Minimax H3 TIDAK bisa di-set otomatis — Generate OTOMATIS DILEWATI agar tidak memakai model salah. Ubah manual: kartu Minimax H3 → angka 1, kartu FLUX 3 Klein → angka 0, lalu klik Generate — hasil tetap dipanen otomatis." : "⚠ Atur manual: kartu FLUX 3 Klein → angka 1 di dropdown-nya (model gagal di-set otomatis)"), !!r.model);
         statusMivo(r.prompt ? "✓ Prompt terkirim ke studio Mivo otomatis" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!r.prompt);
-        statusMivo(r.generate ? "✓ Tombol Generate 1 image diklik — menunggu gambar jadi (dipanen otomatis)…" : (inginMusik && !r.model ? "○ Generate otomatis DILEWATI (model belum terpilih) — pilih Minimax H3 manual lalu klik Generate; hasil tetap dipanen" : "⚠ Klik \"Generate 1 image (2 credits)\" manual di dasar panel (gagal diklik otomatis)"), true);
+        statusMivo(r.generate ? "✓ Tombol Generate 1 image diklik — menunggu gambar jadi (dipanen otomatis)…" : (inginMusik && !r.model ? "○ Generate otomatis DILEWATI (model belum terpilih) — atur Minimax H3 → 1 & FLUX 3 Klein → 0 lalu klik Generate; hasil tetap dipanen" : "⚠ Klik \"Generate 1 image (2 credits)\" manual di dasar panel (gagal diklik otomatis)"), true);
         if (Array.isArray(r.catatan) && r.catatan.length) statusMivo("catatan: " + r.catatan.join("; "), false);
       }
       // catat semua img besar yang SUDAH ada (URL + SIDIK PIKSEL) → hanya img

@@ -72,18 +72,23 @@ for (const [nama, reg, skipGen] of [["film", regModelFilm, false], ["musik", reg
     console.error("GAGAL: scrollIntoView/klik nyata/tombolGen tidak ada di skrip hasil");
     process.exit(1);
   }
-  // v1.0.72: pemilihan model lebih pintar — buka daftar model + klik nyata +
-  // ulang 4× + skipGen (musik gagal dipilih → Generate DILEWATI)
-  if (!/kandidatModel/.test(out) || !/klikNyata/.test(out)) {
-    console.error("GAGAL: helper kandidatModel/klikNyata tidak ada di skrip hasil");
+  // v1.0.73: model dipilih via DROPDOWN ANGKA per KARTU (bukti screenshot:
+  // panel "Select models & configure each" = kartu model + select angka 0-5;
+  // model terpilih = kartu dgn angka 1) — bukan klik nama model
+  if (!/kartuModel/.test(out) || !/setSel/.test(out) || !/adaNilai/.test(out)) {
+    console.error("GAGAL: helper kartuModel/setSel/adaNilai tidak ada di skrip hasil");
     process.exit(1);
   }
-  if (!out.includes("/change\\s*model/i") || !out.includes("/flux/i")) {
-    console.error("GAGAL: pemicu pembuka daftar model (change model / chip aktif) tidak ada");
+  if (!out.includes("HTMLSelectElement.prototype") || !out.includes("new Event(\"change\", { bubbles: true })")) {
+    console.error("GAGAL: set nilai select tidak memakai setter native + event change");
     process.exit(1);
   }
-  if (!out.includes("i < 4 && !res.model")) {
-    console.error("GAGAL: loop ulang pemilihan model sampai 4× tidak ada");
+  if (!out.includes("res.model = setSel(km, \"1\")") || !out.includes("setSel(kl, \"0\")")) {
+    console.error("GAGAL: kartu model target tidak di-set 1 / kartu model lain tidak di-set 0");
+    process.exit(1);
+  }
+  if (!out.includes('String(sel.value) === String(v)')) {
+    console.error("GAGAL: hasil set dropdown tidak diverifikasi dari sel.value");
     process.exit(1);
   }
   const skipHarus = skipGen ? "true" : "false";
@@ -95,11 +100,14 @@ for (const [nama, reg, skipGen] of [["film", regModelFilm, false], ["musik", reg
     console.error("GAGAL: klik Generate tidak dijaga skipGen");
     process.exit(1);
   }
-  const rm = eval(reg);
-  if (nama === "musik" && (!rm.test("MiniMax H3") || !rm.test("MiniMax-H3") || !rm.test("Hailuo"))) {
-    console.error("GAGAL: regex model musik tidak mencocokkan MiniMax H3 / MiniMax-H3 / Hailuo");
+  if (!out.includes("/minimax\\s*h3|minimax|hailuo/i") || !out.includes("/flux\\s*3?\\s*klein|flux/i") || !out.includes("? /flux/i") || !out.includes(": /minimax|hailuo/i")) {
+    console.error("GAGAL: regex target kartu & model lain (Minimax vs FLUX) tidak lengkap");
     process.exit(1);
   }
-  console.log(`regex valid & cocok (${aiImageEmit[1]}, /generate\\s*(\\d+)?\\s*image/i) + scrollIntoView + klik nyata + pilih-model-pintar + skipGen=${skipHarus} ✓`);
+  if (!out.includes(`const inginMusik = ${skipHarus} === true;`)) {
+    console.error(`GAGAL: penentu target kartu salah (inginMusik harus ${skipHarus})`);
+    process.exit(1);
+  }
+  console.log(`regex valid & cocok (${aiImageEmit[1]}, /generate\\s*(\\d+)?\\s*image/i) + scrollIntoView + dropdown-angka-per-kartu + skipGen=${skipHarus} ✓`);
 }
 console.log("=== SEMUA UJI SKRIP OTOMASI LULUS ✓ ===");
