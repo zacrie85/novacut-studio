@@ -107,34 +107,6 @@ harus(main.includes("selesaiBytes = mivoStudioOtomasi.selesaiBytes || new Set();
 harus(main.includes("const h = await sidikDariUrl(s);"), "snapshot dini meng-hash gambar awal via MAIN (tanpa CORS)");
 harus(main.includes("lanjut menunggu hasil BARU"), "kandidat ditolak → poll TETAP MENUNGGU hasil yang benar-benar baru (bukan terima langsung)");
 
-console.log("(1h) statis — POSTER SAMA TIDAK DIBUAT 2-3× + MIVO TAK DIBUKA SAAT PILIH GAYA (v1.0.70):");
-harus(exp.includes("const coverPerAset = new Map<string, { id: string; aiMade?: boolean }>();"), "CACHE COVER PER ASSET ada — cover identik (asset+adegan+gaya sama) dipakai ulang, bukan digambar ulang di Mivo");
-harus(exp.includes("const kunciCoverPerAset = (a: MediaAsset | undefined, ft?: number)"), "kunci cache per-asset = asset | adegan(ft) | ukuran | tanda gaya");
-harus(exp.includes("if (!opts?.fresh) {") && exp.includes("coverPerAset.get(kunciCoverPerAset(sourceAsset, frameTime))"), "panggilan force pun CEK CACHE dulu — dulu force selalu buat ulang lewat AI (poster video 1 digambar 2-3×)");
-harus(exp.includes('hit.aiMade || useEditor.getState().cover.bgStyle !== "poster"'), "cover pratinjau LOKAL (aiMade:false) TIDAK dipakai ulang utk gaya poster — poster asli tetap dibuat AI saat export");
-harus(exp.includes("coverPerAset.set(kunciCoverPerAset(sourceAsset, frameTime)"), "cover baru tercatat di cache per-asset setelah dibuat");
-const nFreshExp = (exp.match(/\{ fresh: true \}/g) || []).length;
-harus(nFreshExp === 0, `exporter sendiri TIDAK memaksa fresh (reuse aktif di prep batch/per part) — ditemukan ${nFreshExp}×`);
-harus(exp.includes("async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: number, opts?: { tanpaAI?: boolean })"), "makeCoverAsset terima opts.tanpaAI (pratinjau lokal tanpa AI)");
-const nTanpa = (exp.match(/opts\?\.tanpaAI/g) || []).length;
-harus(nTanpa >= 4, `semua jalur AI di makeCoverAsset (kisah/aslihitam/default) + regenCoverWithFrame bisa dilewati tanpaAI (ditemukan ${nTanpa}×)`);
-harus(exp.includes('export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = "none", opts?: { tanpaAI?: boolean })'), "regenCoverWithFrame terima opts.tanpaAI");
-harus(exp.includes("|${coverSignature(st.cover)}`;"), "kunci cache per-part (batchCoverCache) memakai coverSignature lengkap");
-harus(cov2.includes("export async function providerPosterMivo()"), "covers.ts: providerPosterMivo() deteksi penyedia Mivo utk jalur pratinjau");
-const simp = fs.readFileSync("src/components/editor/SimpleMode.tsx", "utf8");
-harus(simp.includes("const mivo = await providerPosterMivo();"), "changeCover cek penyedia Mivo SEBELUM membuat contoh cover");
-const nMivoSimp = (simp.match(/tanpaAI: true/g) || []).length;
-harus(nMivoSimp >= 3, `pratinjau otomatis Mivo → LOKAL (changeCover ×2 + pickFrame) — studio TIDAK dibuka saat memilih gaya (ditemukan ${nMivoSimp}×)`);
-harus(simp.includes("ensureCoverAsset(videos[0], false, undefined, mivo ? { tanpaAI: true } : undefined)"), "contoh cover otomatis saat pilih gaya: Mivo → tanpaAI (tanpa buka browser)");
-harus((simp.match(/\{ fresh: true \}/g) || []).length >= 1, "tombol eksplisit SimpleMode (Buat Ulang Poster) fresh:true — poster benar-benar baru");
-const cpan = fs.readFileSync("src/components/editor/panels/CoverPanel.tsx", "utf8");
-harus(cpan.includes("providerPosterMivo().then((mivo) =>"), "CoverPanel pickFrame + toggle overlay sadar-Mivo (lokal)");
-harus((cpan.match(/\{ fresh: true \}/g) || []).length >= 2, "tombol eksplisit CoverPanel (Simpan + Buat Ulang Poster) fresh:true");
-harus(main.includes('const prosesJalan = () => /generation is processing|is processing|generating/i.test((document.body.innerText || ""))'), "otomasi: tanda generasi berjalan dibaca dari halaman (banner processing/Generating)");
-harus(!/for \(let i = 0; i < 3 && !res\.generate; i\+\+\)/.test(main), "KLIK BUTA 3× DIHAPUS — klik Generate bertubi-tubi membuat generasi SAMA 2-3× (kredit terbakar, bukti History pengguna)");
-harus(main.includes("klikNyata(tb);") && main.includes("res.generate = klikBerhasil();"), "klik 1× → verifikasi → klik ke-2 HANYA bila klik pertama terbukti gagal (maks 2 klik)");
-harus(main.indexOf("window.__ncPanenTGen = Date.now();") < main.indexOf("klikNyata(tb);"), "tGen dicatat SEBELUM klik pertama (batas kandidat baru akurat)");
-
 console.log("(2) perilaku antrean FIFO (simulasi):");
 const buatRantai = () => {
   let rantai = Promise.resolve();

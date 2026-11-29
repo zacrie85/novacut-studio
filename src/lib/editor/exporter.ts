@@ -7,7 +7,7 @@
 //  2) MODE KOMPATIBEL: rekam real-time via MediaRecorder (jalur lama).
 // Fitur: cover otomatis, teks judul/deskripsi/part, subtitle AI (bahasa Indonesia).
 
-import { bersihkanJudul, grabFrame, aiRecommendTemplates, analyzeVideoFrames, buildBackdropPrompt, buildKisahPrompt, buildPosterPrompt, drawCoverFrame, gradientImage, loadImage, plainCoverDataURL, posterKompositCineDataURL, posterFallbackDataURL, posterRetouchLokalDataURL, posterTimeRange, renderCoverToDataURL, renderPosterTextDataURL, thumbnailPartDataURL, aiPosterizeDataURL, resolvePosterTemplateId, jalurPosterAI, providerPosterMivo } from "./covers";
+import { bersihkanJudul, grabFrame, aiRecommendTemplates, analyzeVideoFrames, buildBackdropPrompt, buildKisahPrompt, buildPosterPrompt, drawCoverFrame, gradientImage, loadImage, plainCoverDataURL, posterKompositCineDataURL, posterFallbackDataURL, posterRetouchLokalDataURL, posterTimeRange, renderCoverToDataURL, renderPosterTextDataURL, thumbnailPartDataURL, aiPosterizeDataURL, resolvePosterTemplateId, jalurPosterAI } from "./covers";
 import { COVER_TEMPLATES, partLabel, slugify, uid } from "./constants";
 import { engine } from "./engine";
 import { adjustRangesToSilence, exportRangeFast, fastSupported, AudioDecodeCache } from "./fastExport";
@@ -843,11 +843,7 @@ export async function runExport() {
  * Latar "hitam" tidak butuh frame video sama sekali. */
 /** Buat asset cover TANPA menyentuh store global (aman dipanggil paralel).
  * Pemanggil memutuskan: dimasukkan ke store (jalur lama) atau dipakai lokal (mode kilat). */
-/** v1.0.70: opts.tanpaAI — bangun cover 100% LOKAL (frame ter-grade + template)
- * TANPA memanggil mesin AI: pratinjau otomatis saat pengguna memilih gaya dengan
- * penyedia MIVO tidak boleh membuka studio Mivo (browser + kredit) sebelum render.
- * Poster AI asli tetap dibuat saat Export dimulai / tombol Buat Ulang Poster. */
-async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: number, opts?: { tanpaAI?: boolean }): Promise<MediaAsset | undefined> {
+async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: number): Promise<MediaAsset | undefined> {
   const st = useEditor.getState();
   if (st.cover.bgStyle !== "hitam" && (!sourceAsset || sourceAsset.type !== "video")) return undefined;
   // v1.0.44: judul poster = NAMA VIDEO YANG DIPROSES (bukan texts.title global!) —
@@ -911,7 +907,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
       // gpt-image-2.5-flare): frame dikirim sbg referensi tokoh (img2img Mage/Z.ai
       // mempertahankan wajah asli; CF txt2img langsung — karakter karangan, 0
       // Neuron). Judul tetap ditulis template app → tidak mungkin hilang.
-      if (st.cover.posterArtMode === "kisah" && !opts?.tanpaAI) {
+      if (st.cover.posterArtMode === "kisah") {
         const textFreeK = (st.cover.posterTextMode ?? "app") === "app";
         // v1.0.61: judul video dibawa ke jalur Mivo → prompt template "buat gambar
         // ini menjadi sebuah poster untuk film dengan judul …" diisi otomatis
@@ -942,7 +938,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
         // AI & identitas hilang + judul tak tampak (keluhan pengguna).
         if (asliHitam) {
           const textFreeO = (st.cover.posterTextMode ?? "app") === "app";
-          const bgUrl = opts?.tanpaAI ? null : await aiPosterizeDataURL("", buildBackdropPrompt(st.cover.posterPrompt), width > height ? "1344x768" : "768x1344", 180000, { bgOnly: true });
+          const bgUrl = await aiPosterizeDataURL("", buildBackdropPrompt(st.cover.posterPrompt), width > height ? "1344x768" : "768x1344", 180000, { bgOnly: true });
           const cineUrl = await posterKompositCineDataURL(frameUrl, bgUrl, width, height);
           if (cineUrl) {
             if (textFreeO && !tanpaJudul) {
@@ -993,8 +989,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
       const textFree = (st.cover.posterTextMode ?? "app") === "app";
       const prompt = buildPosterPrompt(st.cover.posterPrompt, title, textFree);
       // v1.0.61: judul video dibawa ke jalur Mivo → prompt template judul otomatis
-      // v1.0.70: tanpaAI → lewati panggilan AI (pratinjau lokal penyedia Mivo)
-      const aiUrl = opts?.tanpaAI ? null : await aiPosterizeDataURL(frameUrl, prompt, size, 180000, { judul: title });
+      const aiUrl = await aiPosterizeDataURL(frameUrl, prompt, size, 180000, { judul: title });
       if (aiUrl) {
         // v1.0.61: jalur Mivo — judul sudah ditulis Mivo di dalam poster (template
         // prompt) → jangan tulis judul template app lagi (dobel)
@@ -1062,22 +1057,7 @@ export function coverSignature(c: CoverConfig): string {
 
 /** v1.0.33: dieksport — Mode Sederhana membuat CONTOH cover segera saat pengguna
  * memilih gaya (dulu cover baru muncul saat export, pengguna tak bisa memastikan) */
-/** v1.0.70: CACHE COVER PER ASSET — kunci (asset | adegan | ukuran | tanda gaya).
- * Dulu panggilan force=true (persiapan batch, cover per bagian) SELALU membuat
- * ulang lewat AI walau cover identik untuk asset+adegan+gaya yang sama sudah ada
- * (dibuat saat pratinjau / giliran bagian lain) → penyedia Mivo membuka studio
- * dan menggambar poster yang SAMA 2-3× (keluhan pengguna v1.0.69: "aplikasi
- * membuka mivo 2x bahkan 3x untuk membuat poster yang sama"). Kini cover lama
- * DIPAKAI ULANG; tombol "Buat Ulang Poster (AI)" eksplisit lewat opts.fresh →
- * tetap benar-benar membuat poster baru. Cover pratinjau LOKAL (aiMade:false)
- * tidak dipakai ulang untuk gaya poster — poster aslinya tetap dibuat AI. */
-const coverPerAset = new Map<string, { id: string; aiMade?: boolean }>();
-const kunciCoverPerAset = (a: MediaAsset | undefined, ft?: number): string => {
-  const st = useEditor.getState();
-  return `${a?.id ?? "-"}|${typeof ft === "number" ? ft.toFixed(2) : "auto"}|${st.project.width}x${st.project.height}|${coverSignature(st.cover)}`;
-};
-
-export async function ensureCoverAsset(sourceAsset: MediaAsset | undefined, force = false, frameTime?: number, opts?: { fresh?: boolean; tanpaAI?: boolean }): Promise<string | undefined> {
+export async function ensureCoverAsset(sourceAsset: MediaAsset | undefined, force = false, frameTime?: number): Promise<string | undefined> {
   const st = useEditor.getState();
   const sig = coverSignature(st.cover);
   const existing = st.cover.coverAssetId ? st.assets.find((a) => a.id === st.cover.coverAssetId) : undefined;
@@ -1102,19 +1082,8 @@ export async function ensureCoverAsset(sourceAsset: MediaAsset | undefined, forc
     useEditor.getState().setCover({ coverAssetId: manualAsset.id, previewUrl: dataUrl, coverSig: sig });
     return manualAsset.id;
   }
-  // v1.0.70: cover identik utk asset+adegan+gaya INI sudah pernah dibuat & masih
-  // ada? pakai ulang — jangan buka studio Mivo lagi untuk poster yang sama
-  if (!opts?.fresh) {
-    const hit = coverPerAset.get(kunciCoverPerAset(sourceAsset, frameTime));
-    const asetHit = hit ? useEditor.getState().assets.find((a) => a.id === hit.id) : undefined;
-    if (hit && asetHit && (hit.aiMade || useEditor.getState().cover.bgStyle !== "poster")) {
-      useEditor.getState().setCover({ coverAssetId: hit.id, previewUrl: asetHit.url, coverSig: sig });
-      return hit.id;
-    }
-  }
-  const asset = await makeCoverAsset(sourceAsset, frameTime, { tanpaAI: opts?.tanpaAI });
+  const asset = await makeCoverAsset(sourceAsset, frameTime);
   if (!asset) return undefined;
-  coverPerAset.set(kunciCoverPerAset(sourceAsset, frameTime), { id: asset.id, aiMade: asset.aiMade });
   useEditor.getState().addAsset(asset);
   useEditor.getState().setCover({ coverAssetId: asset.id, previewUrl: asset.url, frameTime: 0, coverSig: sig });
   return asset.id;
@@ -1157,7 +1126,7 @@ export async function regenAllCoverPrompts(): Promise<number> {
  *  - cover lama tanpa bingkai + bingkai baru → cukup tumpangkan bingkai di atas gambar lama (instan, latar persis sama)
  *  - selain itu → buat ulang dari sumber (gambar unggahan untuk mode manual, adegan video untuk mode auto)
  *  - belum ada cover sama sekali → false (nanti dibuat otomatis saat export, bingkai ikut) */
-export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = "none", opts?: { tanpaAI?: boolean }): Promise<boolean> {
+export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = "none"): Promise<boolean> {
   const st = useEditor.getState();
   const { cover, project, texts, assets } = st;
   if (!cover.coverAssetId || !assets.some((a) => a.id === cover.coverAssetId)) return false;
@@ -1184,7 +1153,7 @@ export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = "none", o
     // mode otomatis (adegan video / hitam polos)
     if (cover.bgStyle === "hitam") {
       const src = assets.find((a) => a.type === "video" && (a.id === cover.frameAssetId || cover.frameAssetId === undefined));
-      const asset = await makeCoverAsset(src, undefined, { tanpaAI: opts?.tanpaAI });
+      const asset = await makeCoverAsset(src);
       if (!asset) return false;
       putAsset(asset.url, asset.name);
       return true;
@@ -1213,7 +1182,7 @@ export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = "none", o
     const vids = assets.filter((a) => a.type === "video");
     const src = vids.find((v) => v.id === cover.frameAssetId) ?? vids[0];
     if (!src) return false;
-    const asset = await makeCoverAsset(src, undefined, { tanpaAI: opts?.tanpaAI });
+    const asset = await makeCoverAsset(src);
     if (!asset) return false;
     putAsset(asset.url, asset.name);
     return true;
@@ -1245,8 +1214,7 @@ function coverCacheKey(a: MediaAsset | undefined, ft?: number): string {
   const st = useEditor.getState();
   // v1.0.33: gaya cover ikut kunci — dulu cover cache gaya lama bisa dipakai
   // lagi setelah pengguna ganti gaya (poster/hitam/adegan bertukar)
-  // v1.0.70: coverSignature Lengkap ikut kunci (template/artMode/textMode dsb)
-  return `${a?.id ?? "-"}|${typeof ft === "number" ? ft.toFixed(2) : "auto"}|${st.project.width}x${st.project.height}|${coverSignature(st.cover)}`;
+  return `${a?.id ?? "-"}|${typeof ft === "number" ? ft.toFixed(2) : "auto"}|${st.project.width}x${st.project.height}|${st.cover.frameStyle ?? "none"}|${st.cover.mode}|${st.cover.bgStyle}|${(st.cover.posterPrompt ?? "").trim() ? "prompt" : "default"}`;
 }
 
 async function makeCoverAssetCached(a: MediaAsset | undefined, ft?: number): Promise<MediaAsset | undefined> {
