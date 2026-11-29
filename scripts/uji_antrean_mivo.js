@@ -144,18 +144,19 @@ const store = fs.readFileSync("src/lib/editor/store.ts", "utf8");
 harus(store.includes('fontAuto: "display", titleSize: 0.02, descSize: 0.01, partSize: 0.02'), "store awal memakai gaya teks baru (sebelum hidrasi localStorage)");
 // Upgrade 2 — thumbnail tidak masuk folder hasil split (sudah di seksi 1e)
 
-console.log("(1j) statis — V1.0.73: model dipilih via DROPDOWN ANGKA per kartu (bukti 2 screenshot pengguna):");
+console.log("(1j) statis — V1.0.74: HANYA kartu target aktif, SEMUA kartu model lain dinolkan (anti dobel tagihan):");
 harus(main.includes("const inginMusik = o.model === \"musik\";"), "pilihan model dari renderer (localStorage novacut.mivoModel) dibaca di otomasi");
 harus(main.includes("JSON.stringify(inginMusik)), true)"), "argumen ke-4 skipGen dikirim ke skripOtomasi (sekaligus penentu target kartu)");
-harus(main.includes("(regModel, promptJson, imgJson, skipGenJson)"), "skripOtomasi terima argumen skipGenJson");
-harus(main.includes("const inginMusik = ${skipGenJson} === true;") && main.includes("const reIngin = inginMusik ? /minimax") && main.includes("const reLain = inginMusik ? /flux/i : /minimax|hailuo/i;"), "target kartu dari skipGen: musik → Minimax/Hailuo dgn FLUX sbg model lain; film → FLUX Klein dgn Minimax sbg model lain");
-harus(main.includes("const kartuModel = (re) =>") && main.includes("for (const sel of [...document.querySelectorAll(\"select\")]"), "model dicari lewat <select> DI DALAM kartu model (bukan klik nama)");
-harus(main.includes("t.length < 400 && re.test(t) && !reLain.test(t)"), "kartu wajib memuat nama target & TIDAK memuat nama model lain (wadah semua kartu otomatis ditolak)");
-harus(main.includes("res.model = setSel(km, \"1\")") && main.includes("setSel(kl, \"0\")"), "dropdown angka: kartu target di-set 1, kartu model lain di-set 0 (anti dobel tagihan)");
+harus(main.includes("const inginMusik = ${skipGenJson} === true;") && main.includes("const reIngin = inginMusik ? /minimax") && main.includes("const reNamaLain = inginMusik ? /flux|klein|seedream|z-image|gpt"), "target kartu dari skipGen + daftar nama SEMUA model lain (FLUX/Seedream/Z-Image/GPT utk musik)");
+harus(main.includes("const kartuSel = (sel, re, tolak) =>") && main.includes("t.length < 2000") && main.includes("up < 8"), "kartu dikenali lewat <select> + pendahulu memuat nama model — batas teks DINAIKKAN ke 2000 karakter (penyebab v1.0.73: kartu TERBUKA >400 → FLUX tak dikenali → tak dinolkan)");
+harus(main.includes("res.model = setSel(km, \"1\")") && main.includes("for (const sel of sisa) setSel(sel, \"0\");"), "kartu target di-set 1 (ulang 3×) + SEMUA kartu model lain dinolkan");
+harus(main.includes("adaNilai(s, \"0\") && adaNilai(s, \"1\")"), "penjaga select penghitung: hanya select dgn opsi 0 & 1 yang disentuh (Aspect/Resolution/Format aman)");
+harus(main.includes("kartuSel(s, reModelApa, reIngin)"), "penjaga kartu target: dinolkan hanya bila pendahulu TIDAK memuat nama target (kartu target tak ikut dinolkan)");
 harus(main.includes("HTMLSelectElement.prototype") && main.includes("String(sel.value) === String(v)"), "set nilai pakai setter native + VERIFIKASI sel.value setelah event change");
-harus(main.includes("const skipGen = ${skipGenJson} === true && !res.model;") && main.includes("if (tb && !skipGen)"), "PENJAGA KREDIT tetap: Generate DILEWATI bila dropdown Minimax H3 tak bisa di-set (dulu Generate jalan dgn FLUX)");
-harus(main.includes("dropdown angka") && main.includes("kartu Minimax H3 → angka 1"), "pesan status memandu atur ANGKA dropdown (Minimax H3 → 1, FLUX 3 Klein → 0), bukan klik nama");
-harus(fs.readFileSync("src/components/editor/AIKeyCard.tsx", "utf8").includes("DROPDOWN ANGKA di kartu model"), "kartu AI menjelaskan cara baru pemilihan model");
+harus(main.includes("res.lainAktif") && main.includes("masih aktif — tak bisa di-nol-kan otomatis"), "kartu lain yang tetap aktif ditandai res.lainAktif + dicatat");
+harus(main.includes("const skipGen = ${skipGenJson} === true && (!res.model || !!res.lainAktif);") && main.includes("if (tb && !skipGen)"), "PENJAGA KREDIT diperluas: Generate DILEWATI bila target tak bisa di-set 1 ATAU kartu lain masih aktif (dulu FLUX ikut aktif → 2 gambar dobel tagihan)");
+harus(main.includes("masih aktif (angka ≠ 0)") && main.includes("angka 1 HANYA di kartu"), "pesan status memandu: angka 1 HANYA di kartu target, kartu lain angka 0");
+harus(fs.readFileSync("src/components/editor/AIKeyCard.tsx", "utf8").includes("SEMUA kartu model lain di-nol-kan"), "kartu AI menjelaskan cara baru (anti dobel tagihan)");
 
 console.log("(2) perilaku antrean FIFO (simulasi):");
 const buatRantai = () => {

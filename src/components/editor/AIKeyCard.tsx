@@ -405,7 +405,7 @@ export default function AIKeyCard() {
                   {l}
                 </button>
               ))}
-              <span className="text-[10px] text-gray-500">v1.0.73: model dipilih via DROPDOWN ANGKA di kartu model studio (Minimax H3 → 1, FLUX 3 Klein → 0 utk musik; sebaliknya utk film) — bukan klik nama. Bila tak bisa di-set otomatis: Generate DILEWATI — atur angkanya manual lalu klik Generate, hasil tetap dipanen otomatis.</span>
+              <span className="text-[10px] text-gray-500">v1.0.74: angka 1 HANYA di kartu model pilihanmu (Minimax H3 utk musik / FLUX 3 Klein utk film) — SEMUA kartu model lain di-nol-kan otomatis (dulu FLUX ikut aktif → 2 gambar dobel tagihan). Bila ada kartu tak bisa diatur: Generate DILEWATI — atur angkanya manual lalu klik Generate, hasil tetap dipanen otomatis.</span>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1">
               <button

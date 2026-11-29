@@ -72,42 +72,61 @@ for (const [nama, reg, skipGen] of [["film", regModelFilm, false], ["musik", reg
     console.error("GAGAL: scrollIntoView/klik nyata/tombolGen tidak ada di skrip hasil");
     process.exit(1);
   }
-  // v1.0.73: model dipilih via DROPDOWN ANGKA per KARTU (bukti screenshot:
-  // panel "Select models & configure each" = kartu model + select angka 0-5;
-  // model terpilih = kartu dgn angka 1) — bukan klik nama model
-  if (!/kartuModel/.test(out) || !/setSel/.test(out) || !/adaNilai/.test(out)) {
-    console.error("GAGAL: helper kartuModel/setSel/adaNilai tidak ada di skrip hasil");
+  // v1.0.74: HANYA kartu target aktif — SEMUA kartu model lain di-nol-kan.
+  // Penyebab v1.0.73: batas teks kartu 400 karaktek terlalu ketat utk kartu
+  // TERBUKA (teks bantuan "Prompt rewrite…" > 400) → kartu FLUX tak dikenali →
+  // tak pernah di-nol-kan → 2 gambar dobel tagihan.
+  if (!/kartuSel/.test(out) || !/setSel/.test(out) || !/adaNilai/.test(out)) {
+    console.error("GAGAL: helper kartuSel/setSel/adaNilai tidak ada di skrip hasil");
+    process.exit(1);
+  }
+  if (!out.includes("t.length < 2000") || !out.includes("up < 8")) {
+    console.error("GAGAL: batas teks kartu 2000 karakter / naik 8 level tidak ada");
     process.exit(1);
   }
   if (!out.includes("HTMLSelectElement.prototype") || !out.includes("new Event(\"change\", { bubbles: true })")) {
     console.error("GAGAL: set nilai select tidak memakai setter native + event change");
     process.exit(1);
   }
-  if (!out.includes("res.model = setSel(km, \"1\")") || !out.includes("setSel(kl, \"0\")")) {
-    console.error("GAGAL: kartu model target tidak di-set 1 / kartu model lain tidak di-set 0");
+  if (!out.includes("res.model = setSel(km, \"1\")") || !out.includes("setSel(sel, \"0\")")) {
+    console.error("GAGAL: kartu target tidak di-set 1 / kartu lain tidak dinolkan");
     process.exit(1);
   }
   if (!out.includes('String(sel.value) === String(v)')) {
     console.error("GAGAL: hasil set dropdown tidak diverifikasi dari sel.value");
     process.exit(1);
   }
+  // penjaga select penghitung: hanya select dgn opsi 0 DAN 1 yang disentuh
+  if (!out.includes("adaNilai(s, \"0\") && adaNilai(s, \"1\")")) {
+    console.error("GAGAL: penjaga select penghitung (opsi 0 & 1) tidak ada — dropdown Aspect/Resolution/Format bisa ikut terubah!");
+    process.exit(1);
+  }
+  // kartu target dijaga dari dinolkan lewat tolak=reIngin
+  if (!out.includes("kartuSel(s, reModelApa, reIngin)")) {
+    console.error("GAGAL: penjaga kartu target (tolak reIngin) tidak ada — kartu target bisa ikut dinolkan!");
+    process.exit(1);
+  }
+  if (!out.includes("res.lainAktif")) {
+    console.error("GAGAL: penanda kartu lain masih aktif (res.lainAktif) tidak ada");
+    process.exit(1);
+  }
   const skipHarus = skipGen ? "true" : "false";
-  if (!out.includes(`const skipGen = ${skipHarus} === true && !res.model;`)) {
-    console.error(`GAGAL: penjaga skipGen tidak benar (harus ${skipHarus})`);
+  if (!out.includes(`const skipGen = ${skipHarus} === true && (!res.model || !!res.lainAktif);`)) {
+    console.error(`GAGAL: penjaga skipGen v1.0.74 tidak benar (harus ${skipHarus})`);
     process.exit(1);
   }
   if (!out.includes("if (tb && !skipGen)")) {
     console.error("GAGAL: klik Generate tidak dijaga skipGen");
     process.exit(1);
   }
-  if (!out.includes("/minimax\\s*h3|minimax|hailuo/i") || !out.includes("/flux\\s*3?\\s*klein|flux/i") || !out.includes("? /flux/i") || !out.includes(": /minimax|hailuo/i")) {
-    console.error("GAGAL: regex target kartu & model lain (Minimax vs FLUX) tidak lengkap");
+  if (!out.includes("/minimax\\s*h3|minimax|hailuo/i") || !out.includes("/flux\\s*3?\\s*klein|flux/i") || !out.includes("/flux|klein|seedream|z-image|gpt\\s*image/i") || !out.includes("/minimax|hailuo|seedream|z-image|gpt\\s*image/i")) {
+    console.error("GAGAL: regex target kartu & daftar nama model lain tidak lengkap");
     process.exit(1);
   }
   if (!out.includes(`const inginMusik = ${skipHarus} === true;`)) {
     console.error(`GAGAL: penentu target kartu salah (inginMusik harus ${skipHarus})`);
     process.exit(1);
   }
-  console.log(`regex valid & cocok (${aiImageEmit[1]}, /generate\\s*(\\d+)?\\s*image/i) + scrollIntoView + dropdown-angka-per-kartu + skipGen=${skipHarus} ✓`);
+  console.log(`regex valid & cocok (${aiImageEmit[1]}, /generate\\s*(\\d+)?\\s*image/i) + scrollIntoView + nolkan-semua-kartu-lain + skipGen=${skipHarus} ✓`);
 }
 console.log("=== SEMUA UJI SKRIP OTOMASI LULUS ✓ ===");

@@ -1095,36 +1095,31 @@ function registerFSIpc() {
       }
     } catch (e) { res.catatan.push("gambar: " + e.message); }
     await sleep(2500);
-    // v1.0.73: PILIH MODEL = SET DROPDOWN ANGKA per KARTU (bukan klik nama!)
-    // Bukti 2 screenshot pengguna: panel "Select models & configure each" pada
-    // studio Mivo menampilkan KARTU model berjejer (Z-Image Turbo / FLUX 3
-    // Klein / Minimax H3 / Seedream 5.5 / GPT Image 2.6) dan tiap kartu punya
-    // DROPDOWN ANGKA 0-5 di kanan — model TERPILIH = kartu yang angkanya 1
-    // (bawaan: FLUX 3 Klein = 1, Minimax H3 = 0). v1.0.72 salah sasaran:
-    // mengklik NAMA model ("Minimax H3") padahal judul kartu bukan kontrol →
-    // angka FLUX tetap 1 → Generate jalan dgn FLUX Klein. Kini: cari <select>
-    // di dalam kartu yang namanya cocok → SET ke 1 + verifikasi sel.value;
-    // kartu model lain (FLUX utk musik / Minimax utk film) di-SET ke 0 agar
-    // tidak dobel tagihan. Bila model MUSIK gagal di-set → Generate DILEWATI
-    // (skipGen) — pengguna atur angka manual (Minimax H3 → 1, FLUX → 0), hasil
-    // tetap dipanen otomatis oleh pengamat.
+    // v1.0.74: HANYA kartu target yang aktif — SEMUA kartu model lain WAJIB 0.
+    // Keluhan pengguna v1.0.73: Minimax H3 berhasil di-set 1, TAPI FLUX 3 Klein
+    // juga tetap 1 → 2 gambar dibuat sekaligus (dobel tagihan). Penyebab: batas
+    // teks kartu 400 karakter terlalu ketat — kartu FLUX yang TERBUKA memuat
+    // teks bantuan ("Prompt rewrite. FLUX 3 Klein expands your prompt…") jadi
+    // pendahulu select FLUX melebihi 400 → kartu tak dikenali → FLUX tak pernah
+    // di-nol-kan. Kini: (1) batas teks 2000 karakter + naik maks 8 level;
+    // (2) SEMUA kartu model lain (FLUX/Minimax/Seedream/Z-Image/GPT Image)
+    // di-set 0 — hanya select PENGHITUNG (punya opsi 0 DAN 1) yang disentuh,
+    // dropdown Aspect/Resolution/Format aman; (3) tiap set diverifikasi dari
+    // sel.value & diulang 3×; (4) Generate DILEWATI bila target tak bisa di-set
+    // 1 ATAU ada kartu lain tetap aktif (penjaga dobel tagihan).
     try {
       const inginMusik = ${skipGenJson} === true;
       const reIngin = inginMusik ? /minimax\\s*h3|minimax|hailuo/i : /flux\\s*3?\\s*klein|flux/i;
-      const reLain = inginMusik ? /flux/i : /minimax|hailuo/i;
-      // kartu = <select> yang pendahulunya memuat NAMA model target dan TIDAK
-      // memuat nama model lain (kartu induvidu hanya memuat satu nama;
-      // wadah "Select models & configure each" memuat semua → otomatis ditolak)
-      const kartuModel = (re) => {
-        for (const sel of [...document.querySelectorAll("select")].filter((s) => tampil(s))) {
-          let el = sel;
-          for (let up = 0; up < 6 && el; up++) {
-            const t = (el.textContent || "").trim();
-            if (t.length < 400 && re.test(t) && !reLain.test(t)) return sel;
-            el = el.parentElement;
-          }
+      const reNamaLain = inginMusik ? /flux|klein|seedream|z-image|gpt\\s*image/i : /minimax|hailuo|seedream|z-image|gpt\\s*image/i;
+      const reModelApa = /flux|klein|minimax|hailuo|seedream|z-image|gpt\\s*image/i;
+      const kartuSel = (sel, re, tolak) => {
+        let el = sel;
+        for (let up = 0; up < 8 && el; up++) {
+          const t = (el.textContent || "").trim();
+          if (t.length < 2000 && re.test(t) && !(tolak && tolak.test(t))) return true;
+          el = el.parentElement;
         }
-        return null;
+        return false;
       };
       const adaNilai = (sel, v) => [...(sel.options || [])].some((o) => String(o.value) === String(v) || (o.textContent || "").trim() === String(v));
       const setSel = (sel, v) => {
@@ -1133,11 +1128,23 @@ function registerFSIpc() {
         sel.dispatchEvent(new Event("change", { bubbles: true }));
         return String(sel.value) === String(v);
       };
-      const km = kartuModel(reIngin);
-      if (km && adaNilai(km, "1")) res.model = setSel(km, "1");
+      // 1) kartu TARGET → 1 (verifikasi dari sel.value, ulang 3×)
+      for (let i = 0; i < 3 && !res.model; i++) {
+        const km = [...document.querySelectorAll("select")].filter((s) => tampil(s) && adaNilai(s, "1") && kartuSel(s, reIngin, reNamaLain))[0];
+        if (km) res.model = setSel(km, "1");
+        if (!res.model) await sleep(600);
+      }
       await sleep(700);
-      const kl = kartuModel(reLain);
-      if (kl && adaNilai(kl, "0")) setSel(kl, "0");
+      // 2) SEMUA kartu model LAIN → 0 (hanya select penghitung — punya opsi 0 & 1;
+      // kartu target dijaga lewat tolak=reIngin agar tidak ikut dinolkan)
+      for (let i = 0; i < 3; i++) {
+        const sisa = [...document.querySelectorAll("select")].filter((s) => tampil(s) && adaNilai(s, "0") && adaNilai(s, "1") && String(s.value) !== "0" && kartuSel(s, reModelApa, reIngin));
+        if (!sisa.length) break;
+        for (const sel of sisa) setSel(sel, "0");
+        await sleep(600);
+      }
+      res.lainAktif = [...document.querySelectorAll("select")].some((s) => tampil(s) && adaNilai(s, "0") && adaNilai(s, "1") && String(s.value) !== "0" && kartuSel(s, reModelApa, reIngin));
+      if (res.lainAktif) res.catatan.push("kartu model lain (" + (inginMusik ? "FLUX 3 Klein" : "Minimax H3") + ") masih aktif — tak bisa di-nol-kan otomatis");
       if (!res.model) res.catatan.push("dropdown angka model " + (inginMusik ? "Minimax H3" : "FLUX 3 Klein") + " tidak ketemu / tak bisa di-set ke 1");
     } catch (e) { res.catatan.push("model: " + e.message); }
     await sleep(800);
@@ -1156,11 +1163,12 @@ function registerFSIpc() {
         } else await sleep(2000);
       }
     } catch (e) { res.catatan.push("prompt: " + e.message); }
-    // v1.0.72: bila model MUSIK diminta tapi TIDAK terpilih otomatis → JANGAN
-    // klik Generate (cegah poster dibuat dgn model SALAH + kredit terbuang).
-    // Pengguna pilih Minimax H3 manual lalu klik Generate — hasil tetap
-    // dipanen otomatis oleh pengamat (jendela tetap terbuka, poll tetap jalan).
-    const skipGen = ${skipGenJson} === true && !res.model;
+    // v1.0.74: PENJAGA KREDIT diperluas — Generate TIDAK diklik bila (a) model
+    // target tak bisa di-set 1, ATAU (b) kartu model lain masih aktif (angka
+    // ≠ 0) → dobel tagihan 2 gambar. Pengguna atur manual (angka 1 HANYA di
+    // kartu target, kartu lain 0) lalu klik Generate — hasil tetap dipanen
+    // otomatis oleh pengamat (jendela tetap terbuka, poll tetap jalan).
+    const skipGen = ${skipGenJson} === true && (!res.model || !!res.lainAktif);
     try {
       // v1.0.62: TOMBOL GENERATE DITARGET PASTI + SCROLL KE TOMBOL + KLIK NYATA
       // (video pengguna: panel studio menggulir di KONTAINER DALAM, jadi
@@ -1228,9 +1236,9 @@ function registerFSIpc() {
       if (r) {
         statusMivo(r.aiImage ? "✓ Mode AI Image dipilih otomatis" : "○ Tab AI Image tak diklik (kemungkinan sudah aktif)", !!r.aiImage);
         statusMivo(r.image ? "✓ Frame referensi terunggah — edit mode aktif" : "⚠ Upload manual: Add reference image → REFERENSI-frame.png di folder NOVACUT-Mivo", !!r.image);
-        statusMivo(r.model ? `✓ Model dipilih otomatis${inginMusik ? " — dropdown kartu Minimax H3 di-set 1 (FLUX 3 Klein → 0)" : " — dropdown kartu FLUX 3 Klein di-set 1"}` : (inginMusik ? "⚠ Dropdown angka Minimax H3 TIDAK bisa di-set otomatis — Generate OTOMATIS DILEWATI agar tidak memakai model salah. Ubah manual: kartu Minimax H3 → angka 1, kartu FLUX 3 Klein → angka 0, lalu klik Generate — hasil tetap dipanen otomatis." : "⚠ Atur manual: kartu FLUX 3 Klein → angka 1 di dropdown-nya (model gagal di-set otomatis)"), !!r.model);
+        statusMivo(r.model && !r.lainAktif ? `✓ Model dipilih otomatis${inginMusik ? " — kartu Minimax H3 = 1, kartu FLUX 3 Klein = 0 (hanya 1 model aktif)" : " — kartu FLUX 3 Klein = 1, kartu lain = 0"}` : (r.lainAktif ? `⚠ Kartu ${inginMusik ? "FLUX 3 Klein" : "Minimax H3"} masih aktif (angka ≠ 0) — Generate OTOMATIS DILEWATI agar tidak dobel tagihan (2 gambar). Ubah manual: angka 1 HANYA di kartu ${inginMusik ? "Minimax H3" : "FLUX 3 Klein"}, kartu lain angka 0, lalu klik Generate — hasil tetap dipanen otomatis.` : (inginMusik ? "⚠ Dropdown angka Minimax H3 TIDAK bisa di-set otomatis — Generate OTOMATIS DILEWATI agar tidak memakai model salah. Ubah manual: kartu Minimax H3 → angka 1, kartu FLUX 3 Klein → angka 0, lalu klik Generate — hasil tetap dipanen otomatis." : "⚠ Atur manual: kartu FLUX 3 Klein → angka 1 di dropdown-nya (model gagal di-set otomatis)"), !!r.model && !r.lainAktif));
         statusMivo(r.prompt ? "✓ Prompt terkirim ke studio Mivo otomatis" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!r.prompt);
-        statusMivo(r.generate ? "✓ Tombol Generate 1 image diklik — menunggu gambar jadi (dipanen otomatis)…" : (inginMusik && !r.model ? "○ Generate otomatis DILEWATI (model belum terpilih) — atur Minimax H3 → 1 & FLUX 3 Klein → 0 lalu klik Generate; hasil tetap dipanen" : "⚠ Klik \"Generate 1 image (2 credits)\" manual di dasar panel (gagal diklik otomatis)"), true);
+        statusMivo(r.generate ? "✓ Tombol Generate 1 image diklik — menunggu gambar jadi (dipanen otomatis)…" : (inginMusik && (!r.model || r.lainAktif) ? "○ Generate otomatis DILEWATI (aturan model belum pas) — angka 1 HANYA di kartu Minimax H3, kartu lain angka 0, lalu klik Generate; hasil tetap dipanen" : "⚠ Klik \"Generate 1 image (2 credits)\" manual di dasar panel (gagal diklik otomatis)"), true);
         if (Array.isArray(r.catatan) && r.catatan.length) statusMivo("catatan: " + r.catatan.join("; "), false);
       }
       // catat semua img besar yang SUDAH ada (URL + SIDIK PIKSEL) → hanya img
