@@ -346,7 +346,7 @@ export function buildSplitProject(
   const s = st.exportSettings;
   const shift = s.includeCover && st.cover.coverAssetId ? Math.max(2, Math.min(5, s.coverDuration)) : 0;
   // v1.0.69: INTRO THUMBNAIL DI DALAM VIDEO — ±1 dtk gambar thumbnail (poster +
-  // badge part/episode besar ber-frame, sama dgn file *-thumb.jpg) di DETIK
+  // badge part/episode besar ber-frame) di DETIK
   // PERTAMA, lalu cover 2-5 dtk, baru isi video. Aktif hanya saat cover aktif
   // dan asset thumbnail berhasil dibuat; gagal → langsung cover seperti dulu.
   const intro = shift > 0 && opts?.thumbnailAssetId ? 1 : 0;
@@ -652,8 +652,9 @@ async function blobResult(blob: Blob | null, name: string, part: number, total: 
 
 /** v1.0.69: buat ASSET gambar THUMBNAIL part — poster/cover video itu sendiri +
  * label part/episode BESAR dgn frame mengelilinginya (fungsi thumbnailPartDataURL).
- * Asset ini dipakai utk INTRO ±1 dtk DI DALAM video (sebelum cover) dan file
- * *-thumb.jpg. Return undefined bila gagal → intro dilewati, video tetap jalan. */
+ * Asset ini dipakai utk INTRO ±1 dtk DI DALAM video (sebelum cover). v1.0.71:
+ * file *-thumb.jpg TIDAK lagi ditulis ke folder hasil split — thumbnail cukup
+ * hidup di dalam video. Return undefined bila gagal → intro dilewati, video tetap jalan. */
 async function buatAssetThumbnail(cov: MediaAsset | undefined, badge: string, nama: string): Promise<MediaAsset | undefined> {
   try {
     if (!cov?.url) return undefined;
@@ -662,19 +663,6 @@ async function buatAssetThumbnail(cov: MediaAsset | undefined, badge: string, na
     return { id: uid("ast"), name: nama, type: "image", url, duration: 0, width: cov.width, height: cov.height };
   } catch {
     return undefined;
-  }
-}
-
-/** v1.0.67: THUMBNAIL PART — simpan gambar thumbnail (dibuat oleh
- * buatAssetThumbnail dari poster/cover video) sbg <nama-part>-thumb.jpg di
- * folder yang sama dgn video bagian tersebut. */
-async function simpanThumbnailPart(dir: string | null, thumbUrl: string | undefined, baseName: string) {
-  try {
-    if (!dir || !thumbUrl) return;
-    const blob = await (await fetch(thumbUrl)).blob();
-    await saveBlobToDir(dir, `${baseName}-thumb.jpg`, blob);
-  } catch {
-    /* thumbnail gagal → abaikan; video bagian tetap tersimpan */
   }
 }
 
@@ -726,8 +714,14 @@ export async function runExport() {
     }
     // v1.0.32: coverAssetReady kini cek TANDA GAYA juga — cover lama dgn gaya beda
     // (mis. masih hitam padahal pengguna pilih Poster Hollywood) dibuat ulang
+    // v1.0.71: PENJAGA TERTUKAR — cover gaya poster WAJIB hasil AI (aiMade:true).
+    // Contoh cover PRATINJAU LOKAL (aiMade:false — dibuat saat pengguna memilih
+    // gaya dgn penyedia Mivo agar studio TIDAK terbuka sebelum render) TIDAK
+    // BOLEH dipakai sbg cover final export → poster asli dibuat AI saat export.
+    const covLama = st0.cover.coverAssetId ? st0.assets.find((a) => a.id === st0.cover.coverAssetId) : undefined;
     const coverAssetReady =
-      !!st0.cover.coverAssetId && st0.assets.some((a) => a.id === st0.cover.coverAssetId) && st0.cover.coverSig === coverSignature(st0.cover);
+      !!st0.cover.coverAssetId && !!covLama && st0.cover.coverSig === coverSignature(st0.cover) &&
+      (st0.cover.bgStyle !== "poster" || !!covLama.aiMade);
     if (s.includeCover && !coverAssetReady && !frameTimes) {
       useEditor.getState().patchExportState({ label: "AI membuat cover otomatis..." });
       await ensureCoverAsset(firstVideo);
@@ -843,7 +837,11 @@ export async function runExport() {
  * Latar "hitam" tidak butuh frame video sama sekali. */
 /** Buat asset cover TANPA menyentuh store global (aman dipanggil paralel).
  * Pemanggil memutuskan: dimasukkan ke store (jalur lama) atau dipakai lokal (mode kilat). */
-async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: number): Promise<MediaAsset | undefined> {
+/** v1.0.71: opts.tanpaAI — bangun cover 100% LOKAL (frame ter-grade + template)
+ * TANPA memanggil mesin AI: pratinjau otomatis saat pengguna memilih gaya dgn
+ * penyedia MIVO tidak boleh membuka studio Mivo (browser + kredit) sebelum
+ * Export & Split diklik. Poster AI asli tetap dibuat saat export dimulai. */
+async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: number, opts?: { tanpaAI?: boolean }): Promise<MediaAsset | undefined> {
   const st = useEditor.getState();
   if (st.cover.bgStyle !== "hitam" && (!sourceAsset || sourceAsset.type !== "video")) return undefined;
   // v1.0.44: judul poster = NAMA VIDEO YANG DIPROSES (bukan texts.title global!) —
@@ -907,7 +905,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
       // gpt-image-2.5-flare): frame dikirim sbg referensi tokoh (img2img Mage/Z.ai
       // mempertahankan wajah asli; CF txt2img langsung — karakter karangan, 0
       // Neuron). Judul tetap ditulis template app → tidak mungkin hilang.
-      if (st.cover.posterArtMode === "kisah") {
+      if (st.cover.posterArtMode === "kisah" && !opts?.tanpaAI) {
         const textFreeK = (st.cover.posterTextMode ?? "app") === "app";
         // v1.0.61: judul video dibawa ke jalur Mivo → prompt template "buat gambar
         // ini menjadi sebuah poster untuk film dengan judul …" diisi otomatis
@@ -938,7 +936,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
         // AI & identitas hilang + judul tak tampak (keluhan pengguna).
         if (asliHitam) {
           const textFreeO = (st.cover.posterTextMode ?? "app") === "app";
-          const bgUrl = await aiPosterizeDataURL("", buildBackdropPrompt(st.cover.posterPrompt), width > height ? "1344x768" : "768x1344", 180000, { bgOnly: true });
+          const bgUrl = opts?.tanpaAI ? null : await aiPosterizeDataURL("", buildBackdropPrompt(st.cover.posterPrompt), width > height ? "1344x768" : "768x1344", 180000, { bgOnly: true });
           const cineUrl = await posterKompositCineDataURL(frameUrl, bgUrl, width, height);
           if (cineUrl) {
             if (textFreeO && !tanpaJudul) {
@@ -989,7 +987,8 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
       const textFree = (st.cover.posterTextMode ?? "app") === "app";
       const prompt = buildPosterPrompt(st.cover.posterPrompt, title, textFree);
       // v1.0.61: judul video dibawa ke jalur Mivo → prompt template judul otomatis
-      const aiUrl = await aiPosterizeDataURL(frameUrl, prompt, size, 180000, { judul: title });
+      // v1.0.71: tanpaAI → lewati panggilan AI (pratinjau lokal penyedia Mivo)
+      const aiUrl = opts?.tanpaAI ? null : await aiPosterizeDataURL(frameUrl, prompt, size, 180000, { judul: title });
       if (aiUrl) {
         // v1.0.61: jalur Mivo — judul sudah ditulis Mivo di dalam poster (template
         // prompt) → jangan tulis judul template app lagi (dobel)
@@ -1056,8 +1055,10 @@ export function coverSignature(c: CoverConfig): string {
 }
 
 /** v1.0.33: dieksport — Mode Sederhana membuat CONTOH cover segera saat pengguna
- * memilih gaya (dulu cover baru muncul saat export, pengguna tak bisa memastikan) */
-export async function ensureCoverAsset(sourceAsset: MediaAsset | undefined, force = false, frameTime?: number): Promise<string | undefined> {
+ * memilih gaya (dulu cover baru muncul saat export, pengguna tak bisa memastikan).
+ * v1.0.71: opts.tanpaAI — contoh digambar LOKAL (tanpa panggilan AI) saat penyedia
+ * Mivo aktif, agar studio Mivo tidak terbuka sebelum Export & Split diklik. */
+export async function ensureCoverAsset(sourceAsset: MediaAsset | undefined, force = false, frameTime?: number, opts?: { tanpaAI?: boolean }): Promise<string | undefined> {
   const st = useEditor.getState();
   const sig = coverSignature(st.cover);
   const existing = st.cover.coverAssetId ? st.assets.find((a) => a.id === st.cover.coverAssetId) : undefined;
@@ -1082,7 +1083,7 @@ export async function ensureCoverAsset(sourceAsset: MediaAsset | undefined, forc
     useEditor.getState().setCover({ coverAssetId: manualAsset.id, previewUrl: dataUrl, coverSig: sig });
     return manualAsset.id;
   }
-  const asset = await makeCoverAsset(sourceAsset, frameTime);
+  const asset = await makeCoverAsset(sourceAsset, frameTime, { tanpaAI: opts?.tanpaAI });
   if (!asset) return undefined;
   useEditor.getState().addAsset(asset);
   useEditor.getState().setCover({ coverAssetId: asset.id, previewUrl: asset.url, frameTime: 0, coverSig: sig });
@@ -1126,7 +1127,7 @@ export async function regenAllCoverPrompts(): Promise<number> {
  *  - cover lama tanpa bingkai + bingkai baru → cukup tumpangkan bingkai di atas gambar lama (instan, latar persis sama)
  *  - selain itu → buat ulang dari sumber (gambar unggahan untuk mode manual, adegan video untuk mode auto)
  *  - belum ada cover sama sekali → false (nanti dibuat otomatis saat export, bingkai ikut) */
-export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = "none"): Promise<boolean> {
+export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = "none", opts?: { tanpaAI?: boolean }): Promise<boolean> {
   const st = useEditor.getState();
   const { cover, project, texts, assets } = st;
   if (!cover.coverAssetId || !assets.some((a) => a.id === cover.coverAssetId)) return false;
@@ -1153,7 +1154,7 @@ export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = "none"): 
     // mode otomatis (adegan video / hitam polos)
     if (cover.bgStyle === "hitam") {
       const src = assets.find((a) => a.type === "video" && (a.id === cover.frameAssetId || cover.frameAssetId === undefined));
-      const asset = await makeCoverAsset(src);
+      const asset = await makeCoverAsset(src, undefined, { tanpaAI: opts?.tanpaAI });
       if (!asset) return false;
       putAsset(asset.url, asset.name);
       return true;
@@ -1182,7 +1183,7 @@ export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = "none"): 
     const vids = assets.filter((a) => a.type === "video");
     const src = vids.find((v) => v.id === cover.frameAssetId) ?? vids[0];
     if (!src) return false;
-    const asset = await makeCoverAsset(src);
+    const asset = await makeCoverAsset(src, undefined, { tanpaAI: opts?.tanpaAI });
     if (!asset) return false;
     putAsset(asset.url, asset.name);
     return true;
@@ -1268,7 +1269,7 @@ export async function runBatchExport(assetIds: string[]) {
   const prefsAI = await window.novacutAI?.getAIPrefs?.().catch(() => null);
   const mivoUrut = prefsAI?.provider === "mivo";
   if (mivoUrut) {
-    useEditor.getState().patchExportState({ label: "Mode MIVO: video diproses BERURUTAN satu per satu — poster tiap video dibuat di studio Mivo..." });
+    useEditor.getState().patchExportState({ label: "Mode MIVO: poster tiap video dibuat berurutan di studio Mivo — bagian split tiap video dirender paralel (3 bersamaan)..." });
   }
 
   // status per video (progres per baris di panel) — diinisialisasi dari daftar video
@@ -1303,7 +1304,13 @@ export async function runBatchExport(assetIds: string[]) {
       if (sharedCoverId) return Promise.resolve(sharedCoverId);
       sharedCoverP ??= (async () => {
         const st = useEditor.getState();
-        if (st.cover.coverAssetId && st.assets.some((a) => a.id === st.cover.coverAssetId)) {
+        // v1.0.71: PENJAGA TERTUKAR — cover gaya poster WAJIB hasil AI (aiMade:true);
+        // contoh pratinjau LOKAL (aiMade:false, dibuat saat memilih gaya dgn penyedia
+        // Mivo) tidak boleh dipakai sbg cover batch → buat poster AI sekarang (export
+        // sudah dimulai → membuka studio Mivo SAH saat ini, sesuai permintaan).
+        const lama = st.cover.coverAssetId ? st.assets.find((a) => a.id === st.cover.coverAssetId) : undefined;
+        const siapAI = !!lama && (st.cover.bgStyle !== "poster" || !!lama.aiMade);
+        if (st.cover.coverAssetId && lama && siapAI) {
           sharedCoverId = st.cover.coverAssetId;
         } else {
           sharedCoverId = await ensureCoverAsset(asset);
@@ -1686,7 +1693,7 @@ export async function runBatchExport(assetIds: string[]) {
         }
         const cur = useEditor.getState();
         // v1.0.69: gambar thumbnail part (poster + badge ber-frame) → asset utk
-        // INTRO ±1 dtk DI DALAM video + file *-thumb.jpg; gagal → tanpa intro
+        // INTRO ±1 dtk DI DALAM video (tanpa file terpisah); gagal → tanpa intro
         const th = await buatAssetThumbnail(
           assets.find((a) => a.id === coverAssetId),
           partLabel(pl.labelStyle, i + 1, total, false),
@@ -1794,8 +1801,9 @@ export async function runBatchExport(assetIds: string[]) {
           res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress });
         }
         await blobResult(res.blob, `${slugify(job.title)}-${slugify(partTxt)}${res.ext}`, i + 1, total, proj.duration, res.savedPath, res.size);
-        // v1.0.67/69: file *-thumb.jpg + intro thumbnail dari gambar yang sama
-        await simpanThumbnailPart(direct?.dir || null, th?.url, `${slugify(job.title)}-${slugify(partTxt)}`);
+        // v1.0.71: file *-thumb.jpg TIDAK lagi ditulis ke folder hasil split
+        // (permintaan pengguna: thumbnail cukup hidup DI DALAM video sbg intro;
+        // gambar SAMA terpasang dari memori lewat asset, tanpa file terpisah)
         markSegDone(vi, i, total);
       } catch (e) {
         console.error(`Export gagal: ${job.title} ${partTxt}`, e);
@@ -1812,9 +1820,14 @@ export async function runBatchExport(assetIds: string[]) {
       const RAM_BUDGET_MB = 1500;
       // v1.0.24: hormati setelan PARALEL pengguna (dulu selalu 5 paksa dan setelan
       // tidak pernah dipakai — makin besar paralel makin banyak dekoder aktif)
-      // v1.0.66: penyedia Mivo → 1 pekerja tunggal: video diproses BENAR-BENAR
-      // berurutan (prep → cover Mivo → export & split tuntas → baru video berikutnya)
-      const MAX_CONC = mivoUrut ? 1 : Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));
+      // v1.0.66: penyedia Mivo → prep antar-video 1 (poster tiap video dibuat di
+      // studio Mivo BERURUTAN — cover TIDAK tertukar antar video).
+      // v1.0.71: PERMINTAAN PENGGUNA — bagian-bagian split dari video yang SAMA
+      // dirender BERSAMAAN lagi seperti dulu (3 bagian paralel utk 1 video sumber):
+      // MAX_CONC kini TIDAK lagi dipaksa 1 saat Mivo. Poster tiap video tetap aman
+      // karena prep antar-video tetap BERURUTAN (PREP_CONC 1 saat Mivo) dan semua
+      // bagian 1 video memakai job.coverAssetId yang sama.
+      const MAX_CONC = Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));
       const PREP_CONC = mivoUrut ? 1 : Math.min(2, Math.max(1, jobs.length));
       let prepNext = 0;
       let prepRunning = 0;
@@ -1897,8 +1910,8 @@ export async function runBatchExport(assetIds: string[]) {
             await ensureCoverAsset(job.asset, true, job.frameTimes[i % job.frameTimes.length]);
             coverAssetId = useEditor.getState().cover.coverAssetId;
           }
-          // v1.0.69: gambar thumbnail part (poster + badge ber-frame) utk INTRO
-          // ±1 dtk DI DALAM video + file *-thumb.jpg; gagal → tanpa intro
+          // v1.0.69/71: gambar thumbnail part (poster + badge ber-frame) utk INTRO
+          // ±1 dtk DI DALAM video (tanpa file terpisah); gagal → tanpa intro
           const thLegacy = await buatAssetThumbnail(
             useEditor.getState().assets.find((a) => a.id === coverAssetId),
             partLabel(pl.labelStyle, i + 1, ranges.length, false),
@@ -1938,12 +1951,8 @@ export async function runBatchExport(assetIds: string[]) {
           });
           const label = partLabel(pl.labelStyle, i + 1, ranges.length, true);
           await blobResult(blob, `${slugify(job.title)}-${slugify(label)}${fmt.ext}`, i + 1, ranges.length, proj.duration);
-          // v1.0.67/69: file *-thumb.jpg dari gambar thumbnail yang sama dgn intro
-          await simpanThumbnailPart(
-            s.exportDir && isDesktopFS() ? s.exportDir : null,
-            thLegacy?.url,
-            `${slugify(job.title)}-${slugify(label)}`,
-          );
+          // v1.0.71: file *-thumb.jpg TIDAK lagi ditulis ke folder hasil split
+          // (thumbnail cukup hidup DI DALAM video sbg intro — tanpa file terpisah)
         }
         jobProgress[vi] = 1;
         doneCount++;

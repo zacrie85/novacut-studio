@@ -6,19 +6,21 @@ import type { TextsConfig } from "./types";
 import { saneFrameScale, saneTitleFrame } from "./titleFrames";
 
 const KEY = "novacut.textsStyle";
-/** versi skema — bila berubah, setelan lama dimigrasi otomatis */
-export const TEXT_STYLE_VERSION = 4;
+/** versi skema — bila berubah, setelan lama dimigrasi otomatis.
+ * v1.0.71: versi 5 = migrasi sekali ke default baru permintaan pengguna
+ * (font Orbitron + judul 2% / deskripsi 1% / part 2%) */
+export const TEXT_STYLE_VERSION = 5;
 
 export const TEXT_STYLE_DEFAULTS = {
-  /** ukuran huruf judul: 4.2% tinggi layar (sebelumnya 7% — terlalu besar) */
-  titleSize: 0.042,
-  /** ukuran huruf deskripsi: 2.6% tinggi layar */
-  descSize: 0.026,
-  /** ukuran huruf part/episode: 6.8% tinggi layar (v1.0.59: 5.2% → 6.8% — huruf
-   * part DIPERBESAR permintaan pengguna; era awal 7.5–12% terlalu besar) */
-  partSize: 0.068,
-  /** font tulisan otomatis */
-  fontAuto: "condensed",
+  /** v1.0.71: ukuran huruf judul 2% tinggi layar (permintaan pengguna; sebelumnya 4.2%) */
+  titleSize: 0.02,
+  /** v1.0.71: ukuran huruf deskripsi 1% tinggi layar (sebelumnya 2.6%) */
+  descSize: 0.01,
+  /** v1.0.71: ukuran huruf part/episode 2% tinggi layar (sebelumnya 6.8%) */
+  partSize: 0.02,
+  /** v1.0.71: font tulisan otomatis = ORBITRON (Futuristik) — id "display"
+   * (sebelumnya "condensed") */
+  fontAuto: "display",
   /** posisi judul: geser horizontal/vertikal % lebar/tinggi layar (0 = posisi bawaan) */
   titleX: 0,
   titleY: 0,
@@ -112,6 +114,15 @@ export function loadTextStyle(): TextStyle {
       partFrameW: saneFrameScale(parsed.partFrameW),
       partFrameH: saneFrameScale(parsed.partFrameH),
     };
+    if ((parsed.cfgVersion ?? 0) < 5) {
+      // v1.0.71: migrasi SEKALI ke default baru permintaan pengguna — font
+      // ORBITRON + judul 2% / deskripsi 1% / part 2%. Sekali saja: setelah
+      // tersimpan cfgVersion 5, gaya pilihan pengguna sendiri selalu dihormati.
+      merged.titleSize = 0.02;
+      merged.descSize = 0.01;
+      merged.partSize = 0.02;
+      merged.fontAuto = "display";
+    }
     return merged;
   } catch {
     return { ...TEXT_STYLE_DEFAULTS };
@@ -136,7 +147,8 @@ export function applyTextStyleToStore(setTexts: (p: Partial<TextsConfig>) => voi
 function clampSize(v: unknown, def: number): number {
   const n = typeof v === "number" ? v : Number(v);
   if (!isFinite(n) || n <= 0) return def;
-  return Math.max(0.012, Math.min(0.2, n));
+  // v1.0.71: batas bawah 0.008 — ukuran deskripsi baru 1% (0.01) tidak boleh terpotong
+  return Math.max(0.008, Math.min(0.2, n));
 }
 
 /** posisi geser: bilangan bulat -45..45 (% layar), 0 bila tidak valid */

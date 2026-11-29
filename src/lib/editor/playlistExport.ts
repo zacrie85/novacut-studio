@@ -4,8 +4,9 @@
 import type { PlaylistEnhance, PlaylistExportConfig } from "./types";
 
 const KEY = "novacut.playlistExport";
-/** versi skema setelan — bila berubah, setelan lama dimigrasi otomatis */
-const CFG_VERSION = 5;
+/** versi skema setelan — bila berubah, setelan lama dimigrasi otomatis.
+ * v1.0.71: versi 6 = migrasi sekali ke default baru (9:16 + Cepat 720p + video utuh) */
+const CFG_VERSION = 6;
 
 /** bawaan efek & klip untuk export playlist (netral: tanpa perubahan) */
 export const PLAYLIST_ENHANCE_DEFAULTS: PlaylistEnhance = {
@@ -47,13 +48,15 @@ export const PLAYLIST_EXPORT_DEFAULTS: PlaylistExportConfig = {
   showTitleScreen: true,
   showPartText: true,
   titleDuringVideo: true,
-  ratio: "16:9",
-  fitMode: "fill",
+  // v1.0.71: DEFAULT BARU permintaan pengguna — 9:16 vertikal (Shorts/TikTok/Reels),
+  // kualitas Cepat 720p (≤50 MB, cocok WhatsApp), video UTUH tanpa potong (bar hitam)
+  ratio: "9:16",
+  fitMode: "fit",
   enhance: { ...PLAYLIST_ENHANCE_DEFAULTS },
   autoSub: false,
   subLevel: "ringan",
   parallel: 3,
-  quality: "tajam",
+  quality: "cepat",
   smartSplit: false,
   skipExisting: true,
   soundDone: true,
@@ -100,6 +103,15 @@ export function loadPlaylistExportConfig(): PlaylistExportConfig {
       // v1.0.25: syarat diperketat ke versi < 4 supaya setelan v4/v5 yang sudah
       // dimatikan penggunanya tidak dipaksa menyala lagi.
       merged.titleDuringVideo = true;
+    }
+    if ((parsed.cfgVersion ?? 0) < 6) {
+      // v1.0.71: migrasi SEKALI ke default baru permintaan pengguna — ratio 9:16
+      // (Shorts/TikTok/Reels), kualitas Cepat 720p (≤50 MB), video UTUH tanpa
+      // potong. Sekali saja: setelah tersimpan cfgVersion 6, pilihan pengguna
+      // sendiri selalu dihormati.
+      merged.ratio = "9:16";
+      merged.fitMode = "fit";
+      merged.quality = "cepat";
     }
     return merged;
   } catch {

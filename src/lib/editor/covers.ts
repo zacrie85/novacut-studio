@@ -1469,6 +1469,20 @@ export function terjemahkanKesalahanAI(raw: string): string {
     (s.trim() ? s.slice(0, 160) : "AI tidak mengembalikan gambar")
   );
 }
+
+/** v1.0.71: penyedia poster aktif = MIVO? Dipakai jalur PRATINJAU otomatis agar
+ * studio Mivo TIDAK dibuka saat pengguna sekadar memilih gaya poster (browser +
+ * kredit Mivo hanya boleh terpakai saat Export & Split diklik / tombol "Buat
+ * Ulang Poster (AI)" yang ditekan pengguna secara sadar). */
+export async function providerPosterMivo(): Promise<boolean> {
+  try {
+    const prefs = await window.novacutAI?.getAIPrefs?.().catch(() => null);
+    return prefs?.provider === "mivo";
+  } catch {
+    return false;
+  }
+}
+
 export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size: "1344x768" | "768x1344" = "1344x768", timeoutMs = 180000, opts?: { expand?: boolean; bgOnly?: boolean; direct?: boolean; retouch?: boolean; judul?: string }): Promise<string | null> {
   if (typeof window === "undefined" || !window.novacutAI?.posterAI) {
     _kesalahanPosterAI = "";
@@ -1565,7 +1579,8 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
  * (permintaan pengguna: "ketika video sebelum di putar orang sudah tau bahwa
  * video tersebut judulnya apa dan part/episode ke berapa"). Judul sudah
  * tertulis di poster AI; thumbnail hanya menambahkan badge part di atasnya.
- * Dipakai utk SETIAP bagian hasil export & split (disimpan sbg *-thumb.jpg). */
+ * v1.0.71: dipakai utk INTRO DI DALAM video tiap bagian hasil export & split
+ * (file *-thumb.jpg tidak lagi ditulis ke folder hasil). */
 export async function thumbnailPartDataURL(coverUrl: string, badge: string, maxW = 1600): Promise<string | null> {
   try {
     const img = await loadImage(coverUrl);

@@ -132,7 +132,9 @@ export const useEditor = create<EditorState>((set, get) => ({
   selectedClipId: null,
   zoom: 60,
   snap: true,
-  texts: { title: "", description: "", labelStyle: "Part", parts: 5 },
+  // v1.0.71: default gaya teks baru (font ORBITRON + judul 2%/deskripsi 1%/part 2%)
+  // — nilai final tetap dari loadTextStyle() saat app dibuka (localStorage)
+  texts: { title: "", description: "", labelStyle: "Part", parts: 5, fontAuto: "display", titleSize: 0.02, descSize: 0.01, partSize: 0.02 },
   textPreview: true,
   cover: { frameTime: 0, templateId: "impact--cyber", duration: 3, useAI: true, mode: "auto" as const, bgStyle: "adegan" as const, bgScope: "sama" as const, frameStyle: "none" as const, posterPrompt: "", coverAIError: "" },
   exportSettings: {

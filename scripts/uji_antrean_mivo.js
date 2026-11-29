@@ -66,7 +66,10 @@ harus(main.includes("const hashSudahAda = (h)") && main.includes("selesaiHash"),
 harus(main.includes("selesaiHash.push(h);"), "sidik poster terpanen dicatat SELAMANYA (bukan cuma URL)");
 const exp = fs.readFileSync("src/lib/editor/exporter.ts", "utf8");
 harus(exp.includes("const mivoUrut = prefsAI?.provider === \"mivo\";"), "penyedia Mivo terdeteksi di runBatchExport");
-harus(exp.includes("const MAX_CONC = mivoUrut ? 1 :") && exp.includes("const PREP_CONC = mivoUrut ? 1 :"), "batch Mivo BERURUTAN: 1 pekerja + 1 prep (tanpa paralel antar video)");
+// v1.0.71: prep antar-video tetap BERURUTAN utk Mivo (poster tidak tertukar), tetapi
+// bagian split 1 video sumber dirender PARALEL lagi (MAX_CONC tidak dipaksa 1)
+harus(exp.includes("const MAX_CONC = Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));"), "MAX_CONC PARALEL utk semua penyedia — 3 bagian split 1 video sumber dirender bersamaan (v1.0.71)");
+harus(exp.includes("const PREP_CONC = mivoUrut ? 1 :"), "PREP antar-video tetap BERURUTAN saat Mivo (poster tidak tertukar antar video)");
 harus(exp.includes("Jeda 3 dtk — memberi waktu poster Mivo video sebelumnya"), "jeda 3 dtk antar video (permintaan pengguna)");
 
 console.log("(1e) statis — thumbnail part/episode dari poster (v1.0.67):");
@@ -74,10 +77,12 @@ const cov2 = fs.readFileSync("src/lib/editor/covers.ts", "utf8");
 harus(cov2.includes("export async function thumbnailPartDataURL"), "fungsi thumbnailPartDataURL ada di covers.ts");
 harus(cov2.includes("h * 0.58 - bh / 2"), "badge posisinya sedikit di bawah tengah poster (0.58)");
 harus(cov2.includes("kotakBulat(bx, by, bw, bh, r);") && cov2.includes("strokeStyle = \"#ffffff\";"), "badge diberi FRAME mengelilingi tulisan (frame ganda putih)");
-harus(exp.includes("async function simpanThumbnailPart"), "helper simpanThumbnailPart ada di exporter.ts");
 harus(exp.includes("async function buatAssetThumbnail") && exp.includes("thumbnailPartDataURL(cov.url, badge)"), "badge dari ASSET poster/cover video itu sendiri (buatAssetThumbnail)");
-const nPanggil = (exp.match(/simpanThumbnailPart\(/g) || []).length;
-harus(nPanggil >= 3, `thumbnail disimpan di jalur Turbo + jalur Legacy setelah tiap part tersimpan (ditemukan ${nPanggil}×)`);
+// v1.0.71: file *-thumb.jpg TIDAK lagi ditulis ke folder hasil split — thumbnail
+// cukup hidup DI DALAM video sbg intro (gambar dari memori, tanpa file terpisah)
+harus(!exp.includes("simpanThumbnailPart"), "TIDAK ada lagi penulisan file *-thumb.jpg ke folder hasil split (permintaan pengguna v1.0.71)");
+harus(!exp.includes("-thumb.jpg`"), "nama file -thumb.jpg tidak lagi dibangun di exporter");
+harus(exp.includes("file *-thumb.jpg TIDAK lagi ditulis"), "komentar penjelas penulisan thumb dihapus (Turbo + Legacy)");
 const nPanggilTh = (exp.match(/buatAssetThumbnail\(/g) || []).length;
 harus(nPanggilTh >= 4, `asset thumbnail dibuat di 3 jalur (Turbo, Legacy, export&split tunggal) — ditemukan ${nPanggilTh}×`);
 
@@ -92,7 +97,7 @@ const nGeser = (exp.match(/\+ shift \+ intro/g) || []).length;
 harus(nGeser >= 2, `klip isi+audio (loop) dan subtitle digeser sebesar intro (ditemukan ${nGeser}×)`);
 harus(exp.includes("duration: intro + shift + (rangeEnd - rangeStart)"), "durasi proyek = intro + cover + isi (render mencakup semuanya)");
 harus(exp.includes("thumbnailAssetId: th?.id") && exp.includes("thumbnailAssetId: thLegacy?.id") && exp.includes("thumbnailAssetId: thSingle?.id"), "3 jalur render (Turbo, Legacy, tunggal) menyisipkan intro thumbnail");
-harus(exp.includes("th?.url,") || exp.includes("simpanThumbnailPart(direct?.dir || null, th?.url,"), "file *-thumb.jpg memakai gambar yang SAMA dengan intro (tanpa hitung ulang)");
+harus(exp.includes("thumbnailAssetId: thSingle?.id") && exp.includes("const thSingle = await buatAssetThumbnail("), "intro export&split tunggal dari gambar thumbnail (dari memori, tanpa file)");
 
 console.log("(1f) statis — panen TANPA CORS + pengamat mutasi + sha256 (v1.0.68):");
 harus(!main.includes('mode: "cors"'), "KETERGANTUNGAN CORS DIHAPUS — v1.0.66 memakai fetch cors di halaman yang selalu gagal di CDN Mivo → penjaga mati");
@@ -106,6 +111,38 @@ harus(main.includes('crypto.createHash("sha256")') && main.includes("selesaiByte
 harus(main.includes("selesaiBytes = mivoStudioOtomasi.selesaiBytes || new Set();"), "set sha256 poster terpanen diinisialisasi per sesi");
 harus(main.includes("const h = await sidikDariUrl(s);"), "snapshot dini meng-hash gambar awal via MAIN (tanpa CORS)");
 harus(main.includes("lanjut menunggu hasil BARU"), "kandidat ditolak → poll TETAP MENUNGGU hasil yang benar-benar baru (bukan terima langsung)");
+
+console.log("(1i) statis — V1.0.71: kembali ke v1.0.69 + 5 upgrade pengguna:");
+// Upgrade 1 — Mivo TIDAK dibuka saat sekadar memilih gaya poster (sebelum Export & Split)
+harus(cov2.includes("export async function providerPosterMivo()"), "covers.ts: providerPosterMivo() deteksi penyedia Mivo utk jalur pratinjau");
+harus(exp.includes("async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: number, opts?: { tanpaAI?: boolean })"), "makeCoverAsset terima opts.tanpaAI (pratinjau lokal tanpa AI)");
+const nTanpa = (exp.match(/opts\?\.tanpaAI/g) || []).length;
+harus(nTanpa >= 6, `semua jalur AI (kisah/aslihitam/default + 2 regen + ensure) bisa dilewati tanpaAI (ditemukan ${nTanpa}×)`);
+harus(exp.includes("export async function regenCoverWithFrame(prevFrame: CoverFrameStyle = \"none\", opts?: { tanpaAI?: boolean })"), "regenCoverWithFrame terima opts.tanpaAI");
+harus(exp.includes("export async function ensureCoverAsset(sourceAsset: MediaAsset | undefined, force = false, frameTime?: number, opts?: { tanpaAI?: boolean })"), "ensureCoverAsset terima opts.tanpaAI");
+harus(exp.includes("(st0.cover.bgStyle !== \"poster\" || !!covLama.aiMade)"), "PENJAGA TERTUKAR: coverAssetReady menuntut aiMade utk gaya poster (pratinjau lokal tak jadi cover final)");
+harus(exp.includes("const siapAI = !!lama && (st.cover.bgStyle !== \"poster\" || !!lama.aiMade);"), "PENJAGA TERTUKAR: ensureSharedCover menuntut aiMade utk gaya poster");
+const simp = fs.readFileSync("src/components/editor/SimpleMode.tsx", "utf8");
+harus(simp.includes("const mivo = await providerPosterMivo();"), "changeCover cek penyedia Mivo SEBELUM membuat contoh cover");
+const nMivoSimp = (simp.match(/tanpaAI: true/g) || []).length;
+harus(nMivoSimp >= 3, `pratinjau otomatis Mivo → LOKAL di SimpleMode (changeCover ×2 + pickFrame) (ditemukan ${nMivoSimp}×)`);
+harus(simp.includes("ensureCoverAsset(videos[0], false, undefined, mivo ? { tanpaAI: true } : undefined)"), "contoh cover saat pilih gaya: Mivo → tanpaAI (studio TIDAK terbuka)");
+const cpan = fs.readFileSync("src/components/editor/panels/CoverPanel.tsx", "utf8");
+harus(cpan.includes("providerPosterMivo().then((mivo) =>"), "CoverPanel pickFrame + toggle overlay sadar-Mivo (lokal)");
+// Upgrade 4 — default Ratio & Layar
+const plx = fs.readFileSync("src/lib/editor/playlistExport.ts", "utf8");
+harus(plx.includes("ratio: \"9:16\"") && plx.includes("fitMode: \"fit\"") && plx.includes("quality: \"cepat\""), "default playlist = 9:16 + Cepat 720p + video UTUH (bar hitam)");
+harus(plx.includes("const CFG_VERSION = 6;"), "CFG_VERSION naik ke 6 (migrasi sekali)");
+harus(plx.includes('merged.ratio = "9:16";') && plx.includes('merged.quality = "cepat";') && plx.includes('merged.fitMode = "fit";'), "migrasi v6: setelan lama sekali ditarik ke default baru, lalu pilihan pengguna dihormati");
+// Upgrade 5 — font & ukuran teks
+const tstyle = fs.readFileSync("src/lib/editor/textStyle.ts", "utf8");
+harus(tstyle.includes("fontAuto: \"display\"") && tstyle.includes("titleSize: 0.02") && tstyle.includes("descSize: 0.01") && tstyle.includes("partSize: 0.02"), "default gaya teks = ORBITRON + judul 2% / deskripsi 1% / part 2%");
+harus(tstyle.includes("export const TEXT_STYLE_VERSION = 5;"), "TEXT_STYLE_VERSION naik ke 5 (migrasi sekali)");
+harus(tstyle.includes('merged.fontAuto = "display";') && tstyle.includes("merged.titleSize = 0.02;"), "migrasi v5: gaya lama sekali ditarik ke default baru");
+harus(tstyle.includes("Math.max(0.008, Math.min(0.2, n))"), "clampSize menerima 1% (0.01) — batas bawah 0.008");
+const store = fs.readFileSync("src/lib/editor/store.ts", "utf8");
+harus(store.includes('fontAuto: "display", titleSize: 0.02, descSize: 0.01, partSize: 0.02'), "store awal memakai gaya teks baru (sebelum hidrasi localStorage)");
+// Upgrade 2 — thumbnail tidak masuk folder hasil split (sudah di seksi 1e)
 
 console.log("(2) perilaku antrean FIFO (simulasi):");
 const buatRantai = () => {
