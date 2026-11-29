@@ -1269,7 +1269,7 @@ export async function runBatchExport(assetIds: string[]) {
   const prefsAI = await window.novacutAI?.getAIPrefs?.().catch(() => null);
   const mivoUrut = prefsAI?.provider === "mivo";
   if (mivoUrut) {
-    useEditor.getState().patchExportState({ label: "Mode MIVO: poster tiap video dibuat berurutan di studio Mivo — bagian split tiap video dirender paralel (3 bersamaan)..." });
+    useEditor.getState().patchExportState({ label: "Mode MIVO: poster tiap video dibuat berurutan di studio Mivo — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split (cover tak tertukar)..." });
   }
 
   // status per video (progres per baris di panel) — diinisialisasi dari daftar video
@@ -1829,6 +1829,29 @@ export async function runBatchExport(assetIds: string[]) {
       // bagian 1 video memakai job.coverAssetId yang sama.
       const MAX_CONC = Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));
       const PREP_CONC = mivoUrut ? 1 : Math.min(2, Math.max(1, jobs.length));
+      // v1.0.75: GERBANG URUT MIVO — prep film N+1 (poster cover di studio Mivo)
+      // HANYA boleh mulai setelah SEMUA segmen film N TUNTAS render/export/split.
+      // Celah v1.0.66-74: prep antar-film memang berurutan (PREP_CONC 1), TAPI
+      // begitu prep film N BERAKHIR (poster jadi + bagiannya masuk antrean),
+      // prep film N+1 langsung mulai — padahal bagian film N MASIH DIRENDER.
+      // Poster video berikutnya dibuat saat video sekarang masih berjalan →
+      // studio Mivo terbuka lagi → state cover global tertimpa poster baru →
+      // bagian film N yang belum selesai mengambil cover yang SALAH (keluhan
+      // pengguna: "salah pasang cover di video yang sedang berjalan"). Kini
+      // sesuai alur permintaan pengguna: poster N → render/split N (SEMUA bagian
+      // tuntas) → baru poster N+1 → render/split N+1 — selama video berjalan
+      // TIDAK ADA pembuatan poster.
+      const filmTuntas = (vi: number): boolean => {
+        const total = jobParts[vi];
+        if (!total) return false; // film belum pernah prep — pasti belum tuntas
+        const d = segDone.get(vi);
+        return !!d && d.size >= total;
+      };
+      const bolehPrepMivo = (vi: number): boolean => {
+        if (!mivoUrut) return true; // penyedia lain: perilaku lama (prep overlap)
+        for (let p = 0; p < vi; p++) if (!filmTuntas(p)) return false;
+        return true;
+      };
       let prepNext = 0;
       let prepRunning = 0;
       let segRunning = 0;
@@ -1836,8 +1859,11 @@ export async function runBatchExport(assetIds: string[]) {
         let settled = false;
         const pump = () => {
           if (settled) return;
-          // mulai prep film berikutnya
-          while (prepRunning < PREP_CONC && prepNext < jobs.length) {
+          // mulai prep film berikutnya — v1.0.75: DIJAGA GERBANG URUT MIVO
+          // (bolehPrepMivo): prep film N+1 ditahan sampai SEMUA bagian film N
+          // selesai dirender; pump() dipanggil lagi tiap segmen tuntas sehingga
+          // gerbang terbuka otomatis tepat setelah film sebelumnya tamat
+          while (prepRunning < PREP_CONC && prepNext < jobs.length && bolehPrepMivo(prepNext)) {
             const vi = prepNext++;
             prepRunning++;
             filmActive.add(vi);

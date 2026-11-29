@@ -158,6 +158,14 @@ harus(main.includes("const skipGen = ${skipGenJson} === true && (!res.model || !
 harus(main.includes("masih aktif (angka ≠ 0)") && main.includes("angka 1 HANYA di kartu"), "pesan status memandu: angka 1 HANYA di kartu target, kartu lain angka 0");
 harus(fs.readFileSync("src/components/editor/AIKeyCard.tsx", "utf8").includes("SEMUA kartu model lain di-nol-kan"), "kartu AI menjelaskan cara baru (anti dobel tagihan)");
 
+console.log("(1k) statis — V1.0.75: GERBANG URUT MIVO — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split:");
+harus(exp.includes("const filmTuntas = (vi: number): boolean =>") && exp.includes("const bolehPrepMivo = (vi: number): boolean =>"), "gerbang urut ada di penjadwal antrean (filmTuntas + bolehPrepMivo)");
+harus(exp.includes("while (prepRunning < PREP_CONC && prepNext < jobs.length && bolehPrepMivo(prepNext))"), "loop prep DIJAGA gerbang — prep film N+1 tertahan sampai film N tuntas");
+harus(exp.includes("if (!mivoUrut) return true; // penyedia lain: perilaku lama (prep overlap)"), "gerbang hanya untuk penyedia Mivo — penyedia lain perilaku lama");
+harus(exp.includes("if (!total) return false; // film belum pernah prep — pasti belum tuntas") && exp.includes("return !!d && d.size >= total;"), "film tuntas = SEMUA bagiannya selesai (belum prep / belum semua segmen = belum tuntas)");
+harus(exp.includes("selama video berjalan") && exp.includes("salah pasang cover"), "komentar menjelaskan akar bug: poster video berikutnya menimpa cover video yang sedang berjalan");
+harus(exp.includes("poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split"), "pesan status Mode MIVO menjelaskan urutan baru ke pengguna");
+
 console.log("(2) perilaku antrean FIFO (simulasi):");
 const buatRantai = () => {
   let rantai = Promise.resolve();
@@ -198,6 +206,67 @@ const buatRantai = () => {
   for (let i = 0; i < 6; i += 2) pasangan.push([waktu[i], waktu[i + 1]]);
   const bebasTumpuk = pasangan.every(([m, s], i) => s > m && (i === 0 || m >= pasangan[i - 1][1]));
   harus(bebasTumpuk, "satu poster pada satu waktu — tidak ada dua giliran berjalan bersamaan");
+  console.log("(3) simulasi GERBANG URUT MIVO — poster N+1 baru mulai setelah SEMUA bagian N tuntas (aturan persis runTurboQueue):");
+  // Simulasi tick: prep instan (poster jadi + bagian masuk antrean), render 1
+  // bagian = 1 tick, MAX_CONC 3, PREP_CONC 1 — meniru pompa runTurboQueue.
+  // Pengecekan: saat poster film N mulai, SEMUA film sebelumnya harus sudah
+  // tuntas 100% (semua bagiannya selesai dirender) — bila tidak, poster/video
+  // bertumpuk (bug salah pasang cover v1.0.66-74).
+  const simulasikan = (dgnGerbang) => {
+    const film = [2, 1, 2]; // 3 video: 2, 1, 2 bagian split
+    const jobParts = [];
+    const segDone = film.map(() => new Set());
+    const segQueue = [];
+    const berjalan = [];
+    const posterSiap = {};
+    let prepNext = 0, segRunning = 0, t = 0;
+    const filmTuntas = (vi) => {
+      const total = jobParts[vi];
+      if (!total) return false;
+      const d = segDone[vi];
+      return !!d && d.size >= total;
+    };
+    const bolehPrepMivo = (vi) => {
+      if (!dgnGerbang) return true; // logika LAMA v1.0.66-74: tanpa gerbang
+      for (let p = 0; p < vi; p++) if (!filmTuntas(p)) return false;
+      return true;
+    };
+    const pump = () => {
+      while (prepNext < film.length && (dgnGerbang ? bolehPrepMivo(prepNext) : true)) {
+        const vi = prepNext++;
+        // poster film vi mulai SEKARANG — catat apakah semua film sebelumnya tuntas
+        posterSiap[vi] = Array.from({ length: vi }, (_, p) => p).every((p) => segDone[p].size === jobParts[p]);
+        jobParts[vi] = film[vi];
+        for (let i = 0; i < film[vi]; i++) segQueue.push({ vi, i });
+      }
+      while (segQueue.length && segRunning < 3) {
+        berjalan.push({ ...segQueue.shift(), sisa: 1 });
+        segRunning++;
+      }
+    };
+    pump();
+    while (berjalan.length || segQueue.length || prepNext < film.length) {
+      t++;
+      for (const b of berjalan) b.sisa--;
+      for (const b of berjalan.filter((b) => b.sisa <= 0)) {
+        segDone[b.vi].add(b.i);
+        segRunning--;
+      }
+      for (let k = berjalan.length - 1; k >= 0; k--) if (berjalan[k].sisa <= 0) berjalan.splice(k, 1);
+      pump();
+      if (t > 200) throw new Error("simulasi macet — gerbang tidak pernah terbuka");
+    }
+    return posterSiap;
+  };
+
+  const dgnGerbang = simulasikan(true);
+  harus(dgnGerbang[0] === true, "video 1: poster langsung mulai (tidak ada video sebelumnya)");
+  harus(dgnGerbang[1] === true, "dgn gerbang: poster video 2 baru mulai SETELAH SEMUA bagian video 1 tuntas dirender");
+  harus(dgnGerbang[2] === true, "dgn gerbang: poster video 3 baru mulai SETELAH SEMUA bagian video 2 tuntas dirender");
+
+  const tanpaGerbang = simulasikan(false);
+  harus(tanpaGerbang[1] === false, "tanpa gerbang (logika lama): poster video 2 mulai SAAT video 1 masih dirender — bug salah pasang cover terbukti oleh simulasi");
+
   if (gagal) {
     console.error(`=== ${gagal} UJI GAGAL ✗ ===`);
     process.exit(1);
