@@ -144,6 +144,19 @@ const store = fs.readFileSync("src/lib/editor/store.ts", "utf8");
 harus(store.includes('fontAuto: "display", titleSize: 0.02, descSize: 0.01, partSize: 0.02'), "store awal memakai gaya teks baru (sebelum hidrasi localStorage)");
 // Upgrade 2 — thumbnail tidak masuk folder hasil split (sudah di seksi 1e)
 
+console.log("(1j) statis — V1.0.72: model MUSIK (Minimax H3) kini benar-benar dipilih di studio:");
+harus(main.includes('minimax|hailuo/i" : "/flux'), "regex model musik diperluas: Minimax H3 / MiniMax-H3 / Hailuo (film tetap FLUX Klein)");
+harus(main.includes("const inginMusik = o.model === \"musik\";"), "pilihan model dari renderer (localStorage novacut.mivoModel) dibaca di otomasi");
+harus(main.includes("JSON.stringify(inginMusik)), true)"), "argumen ke-4 skipGen dikirim ke skripOtomasi");
+harus(main.includes("(regModel, promptJson, imgJson, skipGenJson)"), "skripOtomasi terima argumen skipGenJson");
+harus(main.includes("const skipGen = ${skipGenJson} === true && !res.model;"), "PENJAGA KREDIT: Generate DILEWATI bila model MUSIK tak terpilih otomatis (dulu tetap Generate dgn FLUX Klein = poster salah model)");
+harus(main.includes("if (tb && !skipGen)"), "klik Generate dijaga skipGen (tidak jalan saat model salah)");
+harus(main.includes("const kandidatModel = (re) =>") && main.includes("const klikNyata = (el) =>"), "helper kandidatModel + klik NYATA (pointer+mouse+click) ada di skrip");
+harus(main.includes("i < 4 && !res.model"), "pemilihan model diulang sampai 4×");
+harus(main.includes("change\\\\s*model/i") && main.includes("klikNyata(p); await sleep(1200); break; }"), "daftar model DIBUKA dulu (pemicu change/select model + chip model aktif) sebelum klik item");
+harus(main.includes("Generate OTOMATIS DILEWATI"), "pesan status jelas: model musik gagal dipilih → generate dilewati, pilih manual");
+harus(fs.readFileSync("src/components/editor/AIKeyCard.tsx", "utf8").includes("otomasi kini BUKA daftar model"), "kartu AI menjelaskan perilaku baru pemilihan model");
+
 console.log("(2) perilaku antrean FIFO (simulasi):");
 const buatRantai = () => {
   let rantai = Promise.resolve();

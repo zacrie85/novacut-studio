@@ -1053,7 +1053,7 @@ function registerFSIpc() {
   // unggah) sehingga selalu gagal, itulah sebabnya prompt tak pernah sampai ke
   // Mivo. Kini unggah dulu, tunggu edit mode, baru prompt diisi (dicoba ulang
   // sampai 4× selagi UI siap). Semua langkah best-effort async di satu skrip.
-  const skripOtomasi = (regModel, promptJson, imgJson) => `(async () => {
+  const skripOtomasi = (regModel, promptJson, imgJson, skipGenJson) => `(async () => {
     const res = { aiImage: false, model: false, prompt: false, image: false, generate: false, catatan: [] };
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const tampil = (e) => e && e.offsetParent !== null;
@@ -1063,6 +1063,17 @@ function registerFSIpc() {
       if (els[0]) { els[0].click(); return true; }
       return false;
     };
+    // v1.0.72: klik NYATA (urutan pointer+mouse+click) utk memilih model &
+    // membuka daftar model — dulu model hanya .click() biasa sekali; kontrol
+    // daftar model Mivo sering merespons event pointer, bukan click sintetis
+    const klikNyata = (el) => {
+      const r = el.getBoundingClientRect();
+      const o = { bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, view: window };
+      for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+        try { el.dispatchEvent(t.indexOf("pointer") === 0 && window.PointerEvent ? new PointerEvent(t, o) : new MouseEvent(t, o)); } catch {}
+      }
+    };
+    const kandidatModel = (re) => [...document.querySelectorAll('button,[role="button"],li,div,span,label')].filter((e) => tampil(e) && re.test((e.textContent || "").trim()) && (e.textContent || "").trim().length < 90).sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
     const ungguh = (inp) => {
       const b64 = ${imgJson};
       if (!inp || !b64) return false;
@@ -1087,7 +1098,31 @@ function registerFSIpc() {
       }
     } catch (e) { res.catatan.push("gambar: " + e.message); }
     await sleep(2500);
-    try { res.model = klik(${regModel}); } catch (e) { res.catatan.push("model: " + e.message); }
+    // v1.0.72: PILIH MODEL LEBIH PINTAR — keluhan pengguna: memilih "Musik →
+    // Minimax H3" tetap masuk FLUX Klein. Dulu item model hanya DIKLIK SEKALI
+    // dgn .click() biasa; bila daftar model masih TERTUTUP (dropdown), item
+    // "Minimax H3" belum ada di DOM → klik gagal → Generate jalan dgn model
+    // bawaan FLUX Klein (poster salah model + kredit terbuang). Untuk FILM tak
+    // terasa karena FLUX Klein memang model bawaan studio. Kini: klik NYATA,
+    // bila item tak ketemu → BUKA daftar model dulu (klik chip/pemicu umum),
+    // ulang sampai 4×; bila tetap gagal dgn model MUSIK → Generate DILEWATI
+    // (skipGen) agar tidak memakai model salah — pengguna pilih manual, hasil
+    // tetap dipanen otomatis oleh pengamat.
+    try {
+      const ingin = ${regModel};
+      for (let i = 0; i < 4 && !res.model; i++) {
+        let el = kandidatModel(ingin)[0];
+        if (!el) {
+          for (const re of [/change\\s*model/i, /select\\s*model/i, /^model$/i, /pilih\\s*model/i, /flux/i]) {
+            const p = kandidatModel(re)[0];
+            if (p) { klikNyata(p); await sleep(1200); break; }
+          }
+          el = kandidatModel(ingin)[0];
+        }
+        if (el) { klikNyata(el); await sleep(1100); res.model = true; }
+        else await sleep(1500);
+      }
+    } catch (e) { res.catatan.push("model: " + e.message); }
     await sleep(800);
     try {
       const val = ${promptJson};
@@ -1104,6 +1139,11 @@ function registerFSIpc() {
         } else await sleep(2000);
       }
     } catch (e) { res.catatan.push("prompt: " + e.message); }
+    // v1.0.72: bila model MUSIK diminta tapi TIDAK terpilih otomatis → JANGAN
+    // klik Generate (cegah poster dibuat dgn model SALAH + kredit terbuang).
+    // Pengguna pilih Minimax H3 manual lalu klik Generate — hasil tetap
+    // dipanen otomatis oleh pengamat (jendela tetap terbuka, poll tetap jalan).
+    const skipGen = ${skipGenJson} === true && !res.model;
     try {
       // v1.0.62: TOMBOL GENERATE DITARGET PASTI + SCROLL KE TOMBOL + KLIK NYATA
       // (video pengguna: panel studio menggulir di KONTAINER DALAM, jadi
@@ -1118,20 +1158,14 @@ function registerFSIpc() {
         k.sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
         return k[0] || null;
       };
-      const klikNyata = (el) => {
-        const r = el.getBoundingClientRect();
-        const o = { bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, view: window };
-        for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
-          try { el.dispatchEvent(t.indexOf("pointer") === 0 && window.PointerEvent ? new PointerEvent(t, o) : new MouseEvent(t, o)); } catch {}
-        }
-      };
+      // v1.0.72: klikNyata kini helper global di atas (dipakai model + generate)
       let tb = tombolGen();
       if (!tb) {
         const gen = [...document.querySelectorAll('button,[role="button"]')].filter((e) => tampil(e) && /^generate/i.test((e.textContent || "").trim()));
         gen.sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
         tb = gen[0] || null;
       }
-      if (tb) {
+      if (tb && !skipGen) {
         try { tb.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
         await sleep(900);
         const teks0 = (tb.textContent || "").trim();
@@ -1166,14 +1200,20 @@ function registerFSIpc() {
         const pasang = await mivoStudioWin.webContents.executeJavaScript(skripPanenBaru, true);
         if (pasang === "ok") statusMivo("👀 Pengamat hasil terpasang — hanya gambar yang MUNCUL SETELAH Generate yang dipanen", false);
       } catch {}
-      const regModel = o.model === "musik" ? "/minimax\\s*h3|minimax/i" : "/flux\\s*3?\\s*klein|flux/i";
-      const r = await mivoStudioWin.webContents.executeJavaScript(skripOtomasi(regModel, JSON.stringify(o.prompt || ""), JSON.stringify(o.imageB64 || "")), true);
+      // v1.0.72: model MUSIK — regex diperluas (Minimax H3 / MiniMax-H3 /
+      // Hailuo — nama keluarga model MiniMax di daftar studio) + argumen
+      // skipGen: bila model musik GAGAL dipilih otomatis, Generate TIDAK
+      // diklik (poster dgn model salah = kredit terbuang); pengguna pilih
+      // manual di daftar model, hasil tetap dipanen otomatis.
+      const inginMusik = o.model === "musik";
+      const regModel = inginMusik ? "/minimax\\s*h3|minimax|hailuo/i" : "/flux\\s*3?\\s*klein|flux/i";
+      const r = await mivoStudioWin.webContents.executeJavaScript(skripOtomasi(regModel, JSON.stringify(o.prompt || ""), JSON.stringify(o.imageB64 || ""), JSON.stringify(inginMusik)), true);
       if (r) {
         statusMivo(r.aiImage ? "✓ Mode AI Image dipilih otomatis" : "○ Tab AI Image tak diklik (kemungkinan sudah aktif)", !!r.aiImage);
         statusMivo(r.image ? "✓ Frame referensi terunggah — edit mode aktif" : "⚠ Upload manual: Add reference image → REFERENSI-frame.png di folder NOVACUT-Mivo", !!r.image);
-        statusMivo(r.model ? "✓ Model dipilih otomatis" : "⚠ Pilih model manual (klik namanya di daftar model)", !!r.model);
+        statusMivo(r.model ? `✓ Model dipilih otomatis${inginMusik ? " (Minimax H3)" : " (FLUX Klein)"}` : (inginMusik ? "⚠ Model MUSIK (Minimax H3) tidak bisa dipilih otomatis — Generate OTOMATIS DILEWATI agar tidak memakai model salah. Pilih Minimax H3 manual di daftar model lalu klik Generate — hasil tetap dipanen otomatis." : "⚠ Pilih model manual (klik namanya di daftar model)"), !!r.model);
         statusMivo(r.prompt ? "✓ Prompt terkirim ke studio Mivo otomatis" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!r.prompt);
-        statusMivo(r.generate ? "✓ Tombol Generate 1 image diklik — menunggu gambar jadi (dipanen otomatis)…" : "⚠ Klik \"Generate 1 image (2 credits)\" manual di dasar panel (gagal diklik otomatis)", true);
+        statusMivo(r.generate ? "✓ Tombol Generate 1 image diklik — menunggu gambar jadi (dipanen otomatis)…" : (inginMusik && !r.model ? "○ Generate otomatis DILEWATI (model belum terpilih) — pilih Minimax H3 manual lalu klik Generate; hasil tetap dipanen" : "⚠ Klik \"Generate 1 image (2 credits)\" manual di dasar panel (gagal diklik otomatis)"), true);
         if (Array.isArray(r.catatan) && r.catatan.length) statusMivo("catatan: " + r.catatan.join("; "), false);
       }
       // catat semua img besar yang SUDAH ada (URL + SIDIK PIKSEL) → hanya img

@@ -405,6 +405,7 @@ export default function AIKeyCard() {
                   {l}
                 </button>
               ))}
+              <span className="text-[10px] text-gray-500">v1.0.72: otomasi kini BUKA daftar model + klik nyata + ulang 4× (Minimax H3/Hailuo). Bila tetap tak terpilih: Generate DILEWATI — pilih model manual lalu klik Generate, hasil tetap dipanen otomatis.</span>
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1">
               <button
