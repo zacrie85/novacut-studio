@@ -75,7 +75,7 @@ harus(exp.includes("Jeda 3 dtk — memberi waktu poster Mivo video sebelumnya"),
 console.log("(1e) statis — thumbnail part/episode dari poster (v1.0.67):");
 const cov2 = fs.readFileSync("src/lib/editor/covers.ts", "utf8");
 harus(cov2.includes("export async function thumbnailPartDataURL"), "fungsi thumbnailPartDataURL ada di covers.ts");
-harus(cov2.includes("h * 0.58 - bh / 2"), "badge posisinya sedikit di bawah tengah poster (0.58)");
+harus(cov2.includes("h * 0.65 - bh / 2"), "badge part/episode DIGESER KE BAWAH (0.65 — permintaan pengguna v1.0.76, dulu 0.58)");
 harus(cov2.includes("kotakBulat(bx, by, bw, bh, r);") && cov2.includes("strokeStyle = \"#ffffff\";"), "badge diberi FRAME mengelilingi tulisan (frame ganda putih)");
 harus(exp.includes("async function buatAssetThumbnail") && exp.includes("thumbnailPartDataURL(cov.url, badge)"), "badge dari ASSET poster/cover video itu sendiri (buatAssetThumbnail)");
 // v1.0.71: file *-thumb.jpg TIDAK lagi ditulis ke folder hasil split — thumbnail

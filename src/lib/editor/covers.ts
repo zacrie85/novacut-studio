@@ -1612,7 +1612,10 @@ export async function thumbnailPartDataURL(coverUrl: string, badge: string, maxW
       const bw = tw + padX * 2;
       const bh = fs + padY * 2;
       const bx = Math.round((w - bw) / 2);
-      const by = Math.round(h * 0.58 - bh / 2); // sedikit di bawah tengah
+      // v1.0.76: posisi badge part/episode DIGESER SEDIKIT KE BAWAH (permintaan
+      // pengguna) — dulu 0.58 (sedikit di bawah tengah), kini 0.65 (sepertiga
+      // bawah, tetap aman dari tepi atas dasar gambar)
+      const by = Math.round(h * 0.65 - bh / 2);
       const r = Math.min(bh / 2, fs * 0.55);
       ctx.save();
       ctx.shadowColor = "rgba(0,0,0,0.55)";
