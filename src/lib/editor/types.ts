@@ -260,6 +260,12 @@ export interface PlaylistExportConfig {
   subCues?: { start: number; end: number; text: string }[];
   /** berapa video dirender BERSAMAAN (paralel) 1–5 */
   parallel?: number;
+  /** v1.0.77: GERBANG VIDEO BERIKUTNYA — saat penyedia poster Mivo aktif, video
+   * berikutnya boleh mulai disiapkan (poster + render) bila video yang sedang
+   * berjalan tersisa ≤ N bagian split. 0 = tunggu video sekarang TUNTAS 100%
+   * (perilaku lama v1.0.75). Bawaan 3 (permintaan pengguna — video yang macet
+   * di beberapa bagian akhir tidak boleh menggantung seluruh batch). */
+  gateSisa?: number;
   /** v1.0.16: kualitas hasil — cepat (720p ≤ ~50 MB) / ringan (720p kecil) / tajam (1080p) /
    * maksimal (1080p terbaik) / pas (v1.0.60: TOTAL split ≈ file asli, bagi rata) /
    * pasSetengah (v1.0.60: TOTAL split ≈ ½ file asli, bagi rata) */

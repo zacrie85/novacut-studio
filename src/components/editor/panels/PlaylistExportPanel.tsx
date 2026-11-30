@@ -5,12 +5,12 @@
 // Tiap video punya baris progres sendiri saat render paralel berjalan.
 
 import { useState } from "react";
-import { ArrowLeft, CheckCircle2, Download, FolderOpen, GripVertical, ListVideo, Loader2, Rocket, Sparkles, Trash2, Video, Zap, SlidersHorizontal, Type, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Download, FolderOpen, GripVertical, ListVideo, Loader2, Rocket, Sparkles, Trash2, Video, Zap, SlidersHorizontal, Type, X, SkipForward, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useEditor } from "@/lib/editor/store";
 import { fmtEta, fmtSize, fmtTime } from "@/lib/editor/constants";
-import { runBatchExport, triggerDownload } from "@/lib/editor/exporter";
+import { runBatchExport, triggerDownload, batchSkipCurrentVideo, batchStopRender } from "@/lib/editor/exporter";
 import { isDesktopFS, openInFolder } from "@/lib/editor/fsBridge";
 import { requestApplyTarget } from "../ApplyTargetSwitch";
 import { useToast } from "@/hooks/use-toast";
@@ -118,6 +118,27 @@ export function PlaylistExportPanel() {
               </div>
             ))}
           </div>
+          {/* v1.0.77: TOMBOL MANUAL — lewati video yang macet / hentikan seluruh render */}
+          {running && (
+            <div className="flex gap-1.5 pt-1.5">
+              <Button
+                size="sm"
+                className="h-8 flex-1 gap-1.5 bg-white/[0.06] text-[11px] font-bold text-gray-200 hover:bg-white/[0.11]"
+                onClick={() => batchSkipCurrentVideo()}
+                title="Lewati video yang sedang diproses — lanjut ke video berikutnya"
+              >
+                <SkipForward className="h-3.5 w-3.5" /> Lewati Video Ini (Next)
+              </Button>
+              <Button
+                size="sm"
+                className="h-8 flex-1 gap-1.5 border border-red-500/40 bg-red-500/10 text-[11px] font-bold text-red-300 hover:bg-red-500/20"
+                onClick={() => batchStopRender()}
+                title="Hentikan seluruh render export & split"
+              >
+                <Square className="h-3.5 w-3.5" /> Stop Render
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

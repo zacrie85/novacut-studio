@@ -303,6 +303,30 @@ export function PlaylistSettingsForm({ showSave = true, hideTitleScreen = false 
         </div>
       </Section>
 
+      {/* ===== v1.0.77: GERBANG VIDEO BERIKUTNYA ===== */}
+      <Section icon={<Bot className="h-4 w-4" />} title="Gerbang Video Berikutnya" hint={pl.gateSisa === 0 ? "tunggu tuntas" : `sisa ${(pl.gateSisa ?? 3)} bagian`}>
+        <div className="space-y-1">
+          <Label className="text-xs text-gray-300" htmlFor="pl-gatesisa">
+            Mulai video berikutnya kapan?
+          </Label>
+          <Select value={String(pl.gateSisa ?? 3)} onValueChange={(v) => setPl({ gateSisa: Math.max(0, Math.min(10, Number(v) || 0)) })}>
+            <SelectTrigger id="pl-gatesisa" className="h-8 border-white/10 bg-white/[0.03] text-xs" aria-label="Gerbang video berikutnya">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="border-white/10 bg-popover text-xs">
+              <SelectItem value="0">Setelah video sekarang TUNTAS 100% (paling aman)</SelectItem>
+              <SelectItem value="1">Saat tersisa 1 bagian terakhir</SelectItem>
+              <SelectItem value="3">Saat tersisa 3 bagian terakhir (disarankan)</SelectItem>
+              <SelectItem value="5">Saat tersisa 5 bagian terakhir</SelectItem>
+              <SelectItem value="10">Saat tersisa 10 bagian terakhir</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] leading-relaxed text-gray-500">
+            Pelindung anti-macet: video yang lambat/macet di beberapa bagian akhir TIDAK menggantung seluruh batch — poster video berikutnya sudah dibuat & bagian-bagiannya langsung dirender bersamaan begitu tersisa ≤ N bagian. Pilih <b className="text-gray-400">TUNTAS 100%</b> bila ingin urutan poster Mivo seketat dulu.
+          </p>
+        </div>
+      </Section>
+
       {/* ===== OTOMATISASI BATCH (v1.0.16) ===== */}
       <Section icon={<Bot className="h-4 w-4" />} title="Otomatisasi Batch" hint={pl.autoShutdown ? "shutdown ON" : pl.smartSplit ? "split cerdas" : "lanjutan"}>
         <div className="flex items-center justify-between gap-3">

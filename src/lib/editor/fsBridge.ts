@@ -196,6 +196,19 @@ export async function fileSizeInDir(dir: string, name: string): Promise<number> 
   }
 }
 
+/** v1.0.77: KOSONGKAN file parsial hasil render yang dibatalkan/gagal — file
+ * dibuka ulang dengan flag "w" (memotong jadi 0 byte) lalu langsung ditutup.
+ * Tanpa ini file setengah jadi tertinggal di folder hasil dan RESUME batch
+ * bisa mengira file rusak itu "sudah ada" (ukuran ≥ 1 KB) → bagian terlewat. */
+export async function purgePartialFile(dir: string, name: string): Promise<void> {
+  try {
+    const w = await DiskFileWriter.begin(dir, name);
+    if (w) await w.finish();
+  } catch {
+    /* abaikan — file parsial biarkan tertinggal */
+  }
+}
+
 /** v1.0.16: notifikasi Windows (dari main process — tampil walau jendela minim) */
 export async function notifyDesktop(title: string, body: string): Promise<void> {
   try {

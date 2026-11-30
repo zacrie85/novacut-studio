@@ -17,13 +17,23 @@ import { Muxer as Mp4Muxer, ArrayBufferTarget as Mp4Target, StreamTarget as Mp4S
 import { Muxer as WebmMuxer, ArrayBufferTarget as WebmTarget, StreamTarget as WebmStreamTarget } from "webm-muxer";
 import { engine, type ComposeWork, type RenderState } from "./engine";
 import { ensureAppFonts } from "./fonts";
-import { DiskFileWriter } from "./fsBridge";
+import { DiskFileWriter, purgePartialFile } from "./fsBridge";
 import { getMusicBuffer, musicDefById } from "./music";
 import { useEditor, totalDuration } from "./store";
 import type { Clip, MediaAsset, Track } from "./types";
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+/** v1.0.77: batas WATCHDOG — tanpa kemajuan sebentar ini = dianggap macet
+ * (dekoder/enkoder WebCodecs kadang MACET total: keluhan pengguna — bagian
+ * terakhir 1 jam lebih tidak selesai; dulu batch menggantung selamanya). */
+export const STALL_MS = 10 * 60 * 1000;
+/** v1.0.77: pemantau satu bagian — `cek` melempar bila dibatalkan/macet */
+export interface FastGuard {
+  cek: () => void;
+  beat: () => void;
+}
 
 export interface FastSupport {
   /** codec video terpilih, mis. "avc1.42E01E" */
@@ -292,6 +302,8 @@ export interface FastExportOptions {
    * Bila decode audio sumber gagal dan tidak ada kontributor audio → LEMPAR error
    * alih-alih diam-diam meng-encode heganya murni (video bisu yang tampak sukses). */
   requireAudio?: boolean;
+  /** v1.0.77: sinyal abort (tombol Lewati/Stop di panel export) */
+  signal?: { aborted: boolean };
 }
 
 export interface FastExportResult {
@@ -314,6 +326,7 @@ export async function encodeAudioRange(
   opts: FastExportOptions,
   decodeCache: AudioDecodeCache,
   rs: RenderState,
+  guard?: FastGuard,
   sampleRate = 48000
 ): Promise<void> {
   const { start, end } = opts;
@@ -341,6 +354,7 @@ export async function encodeAudioRange(
       }
     } else {
       const src = await decodeCache.get(asset.id, asset.url);
+      guard?.beat(); // decode audio selesai (bisa lama utk film panjang) — feed watchdog
       if (src.mono || src.buffer) contributors.push({ kind: "media", clip, track: track!, src });
     }
   }
@@ -379,6 +393,7 @@ export async function encodeAudioRange(
   const l = new Float32Array(win);
   const r = new Float32Array(win);
   for (let off = 0; off < totalSamples; off += win) {
+    guard?.cek(); // v1.0.77: abort (Lewati/Stop) & watchdog macet
     const n = Math.min(win, totalSamples - off);
     l.fill(0);
     r.fill(0);
@@ -423,6 +438,7 @@ export async function encodeAudioRange(
     });
     encoder.encode(ad);
     ad.close();
+    guard?.beat();
     if (encoder.encodeQueueSize > 24) await sleep(2);
   }
   await encoder.flush();
@@ -718,6 +734,20 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
   const dur = Math.max(0.1, opts.end - opts.start);
   const totalFrames = Math.max(1, Math.ceil(dur * fps));
 
+  // v1.0.77: WATCHDOG + ABORT — pemantau kemajuan bagian ini
+  let lastBeat = performance.now();
+  const guard: FastGuard = {
+    beat: () => {
+      lastBeat = performance.now();
+    },
+    cek: () => {
+      if (opts.signal?.aborted) throw new Error("Dibatalkan pengguna");
+      if (performance.now() - lastBeat > STALL_MS) {
+        throw new Error(`Render macet lebih ${Math.round(STALL_MS / 60000)} menit tanpa kemajuan — bagian dihentikan otomatis (watchdog)`);
+      }
+    },
+  };
+
   opts.onStage?.("Menyiapkan mesin render kilat...");
 
   // ==== v1.0.14: tulis LANGSUNG ke disk (desktop) — file ratusan MB tak menumpuk di RAM ====
@@ -726,178 +756,216 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
     writer = await DiskFileWriter.begin(opts.directSave.dir, opts.directSave.name + support.ext);
   }
 
-  // ==== muxer ====
-  let muxer: Mp4Muxer<Mp4Target | Mp4StreamTarget> | WebmMuxer<WebmTarget | WebmStreamTarget>;
-  let targetRef: Mp4Target | WebmTarget | null;
-  let mime: string;
-  /** v1.0.15: antrean tulis disk (null = jalur blob lama) — di-flush sebelum file ditutup */
-  let diskFlush: DiskWriteChain | null = null;
-  if (support.container === "mp4") {
-    if (writer) {
-      const flusher = new DiskWriteChain(writer);
-      muxer = new Mp4Muxer({
-        target: new Mp4StreamTarget({ onData: flusher.onData, chunked: true, chunkSize: DISK_CHUNK }),
-        video: { codec: support.videoMuxCodec, width: w, height: h, frameRate: fps },
-        ...(support.audioCodec ? { audio: { codec: support.audioCodec === "mp4a.40.2" ? ("aac" as const) : ("opus" as const), numberOfChannels: 2, sampleRate: 48000 } } : {}),
-        fastStart: false,
-      });
-      diskFlush = flusher;
-      targetRef = null;
+  // v1.0.77: semua kerja SETELAH file dibuka dibungkus try — gagal/watchdog/
+  // tombol Lewati-Stop → elemen render dibersihkan & file parsial dikosongkan
+  let bersihkanRender: (() => void) | null = null;
+  let bersihkanAudio: (() => void) | null = null;
+  try {
+    // ==== muxer ====
+    let muxer: Mp4Muxer<Mp4Target | Mp4StreamTarget> | WebmMuxer<WebmTarget | WebmStreamTarget>;
+    let targetRef: Mp4Target | WebmTarget | null;
+    let mime: string;
+    /** v1.0.15: antrean tulis disk (null = jalur blob lama) — di-flush sebelum file ditutup */
+    let diskFlush: DiskWriteChain | null = null;
+    if (support.container === "mp4") {
+      if (writer) {
+        const flusher = new DiskWriteChain(writer);
+        muxer = new Mp4Muxer({
+          target: new Mp4StreamTarget({ onData: flusher.onData, chunked: true, chunkSize: DISK_CHUNK }),
+          video: { codec: support.videoMuxCodec, width: w, height: h, frameRate: fps },
+          ...(support.audioCodec ? { audio: { codec: support.audioCodec === "mp4a.40.2" ? ("aac" as const) : ("opus" as const), numberOfChannels: 2, sampleRate: 48000 } } : {}),
+          fastStart: false,
+        });
+        diskFlush = flusher;
+        targetRef = null;
+      } else {
+        const target = new Mp4Target();
+        muxer = new Mp4Muxer({
+          target,
+          video: { codec: support.videoMuxCodec, width: w, height: h, frameRate: fps },
+          ...(support.audioCodec ? { audio: { codec: support.audioCodec === "mp4a.40.2" ? ("aac" as const) : ("opus" as const), numberOfChannels: 2, sampleRate: 48000 } } : {}),
+          fastStart: "in-memory",
+        });
+        targetRef = target;
+      }
+      mime = "video/mp4";
     } else {
-      const target = new Mp4Target();
-      muxer = new Mp4Muxer({
-        target,
-        video: { codec: support.videoMuxCodec, width: w, height: h, frameRate: fps },
-        ...(support.audioCodec ? { audio: { codec: support.audioCodec === "mp4a.40.2" ? ("aac" as const) : ("opus" as const), numberOfChannels: 2, sampleRate: 48000 } } : {}),
-        fastStart: "in-memory",
-      });
-      targetRef = target;
+      if (writer) {
+        const flusher = new DiskWriteChain(writer);
+        muxer = new WebmMuxer({
+          target: new WebmStreamTarget({ onData: flusher.onData, chunked: true, chunkSize: DISK_CHUNK }),
+          video: { codec: "V_VP9", width: w, height: h, frameRate: fps },
+          ...(support.audioCodec ? { audio: { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 } } : {}),
+        });
+        diskFlush = flusher;
+        targetRef = null;
+      } else {
+        const target = new WebmTarget();
+        muxer = new WebmMuxer({
+          target,
+          video: { codec: "V_VP9", width: w, height: h, frameRate: fps },
+          ...(support.audioCodec ? { audio: { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 } } : {}),
+        });
+        targetRef = target;
+      }
+      mime = "video/webm";
     }
-    mime = "video/mp4";
-  } else {
+
+    // ==== audio dulu (cepat, seluruh rentang) ====
+    // v1.0.14: cache audio bisa dari PEMANGGIL — dipakai ulang antar bagian split
+    // film yang sama (tidak decode ulang berulang = jauh lebih hemat waktu & RAM)
+    const localCache = !opts.audioCache;
+    const decodeCache = opts.audioCache ?? new AudioDecodeCache(new OfflineAudioContext(1, 1, 48000));
+    bersihkanAudio = localCache ? () => decodeCache.dispose() : null; // v1.0.77
+    if (support.audioCodec) {
+      opts.onStage?.("Memproses audio...");
+      await encodeAudioRange(muxer, support.audioCodec, opts, decodeCache, rs, guard);
+    }
+
+    // ==== video: pompa decode + compose + encode ====
+    opts.onStage?.("Merender video (mode kilat)...");
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw new Error("Kanvas offscreen gagal");
+
+    const encoder = new VideoEncoder({
+      output: (chunk, meta) => {
+        muxer.addVideoChunk(chunk, meta as never);
+      },
+      error: (e) => {
+        console.error("VideoEncoder:", e);
+      },
+    });
+    encoder.configure({
+      codec: support.videoCodec,
+      width: w,
+      height: h,
+      bitrate: opts.bitrate ?? 9_000_000,
+      framerate: fps,
+      // v1.0.77: GPU dulu bila tersedia — render lebih cepat (fallback otomatis ke software)
+      hardwareAcceleration: "prefer-hardware",
+      ...(support.videoMuxCodec === "avc" ? { avc: { format: "avc" as const } } : {}),
+    });
+
+    // posisikan elemen & mulai pompa
+    engine.pause();
+    // v1.0.24 ANTI-KEDIP: elemen <video> + kanvas bantu MILIK render ini — dulu
+    // pompa memakai elemen bersama engine (satu per aset) dan composeFrame memakai
+    // tmpA/tmpB/scratch bersama engine, sehingga bagian paralel saling menimpa:
+    // hasil export KEDIP-KEDIP (dua adegan bergantian) & bagian gagal dimuat.
+    const elementOverrides = new Map<string, HTMLVideoElement>();
+    const work: ComposeWork = {
+      elementOverrides,
+      tmpA: document.createElement("canvas"),
+      tmpB: document.createElement("canvas"),
+      scratch: document.createElement("canvas"),
+    };
+    const releaseRenderEls = () => {
+      for (const p of pumps.values()) p.stop();
+      for (const el of elementOverrides.values()) {
+        try {
+          el.pause();
+          el.removeAttribute("src");
+          el.load();
+        } catch {
+          /* abaikan */
+        }
+      }
+      elementOverrides.clear();
+    };
+    let pumps = await primeVideoAt(opts.start, rs, elementOverrides);
+    bersihkanRender = releaseRenderEls; // v1.0.77: dibersihkan juga saat gagal/abort
+
+    const gopSize = fps * 2;
+    // v1.0.14: progres dikirim maksimal ~4x/detik (dulu SETIAP frame = 30x/detik
+    // per video × pembaruan store → badai render ulang UI → aplikasi hang)
+    let lastProgress = 0;
+    const emitProgress = (p: number) => {
+      guard.beat(); // setiap frame = kemajuan (feed watchdog)
+      const now = performance.now();
+      if (p >= 1 || now - lastProgress >= 250) {
+        lastProgress = now;
+        opts.onProgress?.(p);
+      }
+    };
+    for (let f = 0; f < totalFrames; f++) {
+      guard.cek(); // v1.0.77: abort (Lewati/Stop) & watchdog macet
+      const t = opts.start + f / fps;
+      // bila klip video berganti di tengah rentang, pompa ulang untuk klip baru
+      const actives = activeVideoClips(t, rs);
+      const missing = actives.filter((c) => !pumps.has(c.id));
+      if (missing.length) {
+        releaseRenderEls();
+        pumps = await primeVideoAt(t, rs, elementOverrides);
+      }
+      // pastikan decode sudah mencapai posisi yang dibutuhkan (akurasi gerak)
+      for (const clip of actives) {
+        const pump = pumps.get(clip.id);
+        if (pump) await pump.waitFor(srcTimeOf(clip, t));
+      }
+      if (f % (fps >> 1) === 0) await ensureImagesReady(t, rs);
+      engine.composeFrame(ctx, t, true, rs, work);
+      const frame = new VideoFrame(canvas, {
+        timestamp: Math.round((t - opts.start) * 1e6),
+        duration: Math.round(1e6 / fps),
+      });
+      encoder.encode(frame, { keyFrame: f % gopSize === 0 });
+      frame.close();
+      while (encoder.encodeQueueSize > 6) {
+        guard.cek(); // v1.0.77: enkoder macet tidak boleh menggantung selamanya
+        await sleep(2);
+      }
+      emitProgress((f + 1) / totalFrames);
+    }
+
+    opts.onStage?.("Menyelesaikan berkas...");
+    await encoder.flush();
+    encoder.close();
+    releaseRenderEls();
+    if (localCache) decodeCache.dispose();
+    muxer.finalize();
+    // v1.0.14: bila menulis langsung ke disk, tutup file & kembalikan path
+    // v1.0.15: flush antrean tulis DULU (pastikan semua potongan muxer benar-benar
+    // sampai ke disk) sebelum menutup file; bila ada potongan gagal (mis. disk
+    // penuh) -> abort agar tidak menyisakan file korup.
+    let savedPath: string | undefined;
     if (writer) {
-      const flusher = new DiskWriteChain(writer);
-      muxer = new WebmMuxer({
-        target: new WebmStreamTarget({ onData: flusher.onData, chunked: true, chunkSize: DISK_CHUNK }),
-        video: { codec: "V_VP9", width: w, height: h, frameRate: fps },
-        ...(support.audioCodec ? { audio: { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 } } : {}),
-      });
-      diskFlush = flusher;
-      targetRef = null;
-    } else {
-      const target = new WebmTarget();
-      muxer = new WebmMuxer({
-        target,
-        video: { codec: "V_VP9", width: w, height: h, frameRate: fps },
-        ...(support.audioCodec ? { audio: { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 } } : {}),
-      });
-      targetRef = target;
-    }
-    mime = "video/webm";
-  }
-
-  // ==== audio dulu (cepat, seluruh rentang) ====
-  // v1.0.14: cache audio bisa dari PEMANGGIL — dipakai ulang antar bagian split
-  // film yang sama (tidak decode ulang berulang = jauh lebih hemat waktu & RAM)
-  const localCache = !opts.audioCache;
-  const decodeCache = opts.audioCache ?? new AudioDecodeCache(new OfflineAudioContext(1, 1, 48000));
-  if (support.audioCodec) {
-    opts.onStage?.("Memproses audio...");
-    await encodeAudioRange(muxer, support.audioCodec, opts, decodeCache, rs);
-  }
-
-  // ==== video: pompa decode + compose + encode ====
-  opts.onStage?.("Merender video (mode kilat)...");
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d", { alpha: false });
-  if (!ctx) throw new Error("Kanvas offscreen gagal");
-
-  const encoder = new VideoEncoder({
-    output: (chunk, meta) => {
-      muxer.addVideoChunk(chunk, meta as never);
-    },
-    error: (e) => {
-      console.error("VideoEncoder:", e);
-    },
-  });
-  encoder.configure({
-    codec: support.videoCodec,
-    width: w,
-    height: h,
-    bitrate: opts.bitrate ?? 9_000_000,
-    framerate: fps,
-    ...(support.videoMuxCodec === "avc" ? { avc: { format: "avc" as const } } : {}),
-  });
-
-  // posisikan elemen & mulai pompa
-  engine.pause();
-  // v1.0.24 ANTI-KEDIP: elemen <video> + kanvas bantu MILIK render ini — dulu
-  // pompa memakai elemen bersama engine (satu per aset) dan composeFrame memakai
-  // tmpA/tmpB/scratch bersama engine, sehingga bagian paralel saling menimpa:
-  // hasil export KEDIP-KEDIP (dua adegan bergantian) & bagian gagal dimuat.
-  const elementOverrides = new Map<string, HTMLVideoElement>();
-  const work: ComposeWork = {
-    elementOverrides,
-    tmpA: document.createElement("canvas"),
-    tmpB: document.createElement("canvas"),
-    scratch: document.createElement("canvas"),
-  };
-  const releaseRenderEls = () => {
-    for (const p of pumps.values()) p.stop();
-    for (const el of elementOverrides.values()) {
       try {
-        el.pause();
-        el.removeAttribute("src");
-        el.load();
+        await diskFlush?.flush();
+        savedPath = await writer.finish();
+      } catch (e) {
+        await writer.abort();
+        throw e;
+      }
+    }
+    const blob = savedPath ? new Blob() : new Blob([(targetRef as Mp4Target).buffer], { type: mime });
+    return { blob, ext: support.ext, mime, duration: dur, savedPath, size: savedPath ? writer?.bytes ?? 0 : blob.size };
+  } catch (e) {
+    // v1.0.77: bagian gagal / dibatalkan — bersihkan pompa/elemen video,
+    // buang cache audio bila milik sendiri, lalu KOSONGKAN file parsial
+    // agar resume batch tidak menganggap file rusak sbg "sudah ada"
+    try {
+      bersihkanRender?.();
+    } catch {
+      /* abaikan */
+    }
+    try {
+      bersihkanAudio?.();
+    } catch {
+      /* abaikan */
+    }
+    if (writer) {
+      try {
+        await writer.abort();
       } catch {
         /* abaikan */
       }
+      await purgePartialFile(opts.directSave!.dir, opts.directSave!.name + support.ext);
     }
-    elementOverrides.clear();
-  };
-  let pumps = await primeVideoAt(opts.start, rs, elementOverrides);
-
-  const gopSize = fps * 2;
-  // v1.0.14: progres dikirim maksimal ~4x/detik (dulu SETIAP frame = 30x/detik
-  // per video × pembaruan store → badai render ulang UI → aplikasi hang)
-  let lastProgress = 0;
-  const emitProgress = (p: number) => {
-    const now = performance.now();
-    if (p >= 1 || now - lastProgress >= 250) {
-      lastProgress = now;
-      opts.onProgress?.(p);
-    }
-  };
-  for (let f = 0; f < totalFrames; f++) {
-    const t = opts.start + f / fps;
-    // bila klip video berganti di tengah rentang, pompa ulang untuk klip baru
-    const actives = activeVideoClips(t, rs);
-    const missing = actives.filter((c) => !pumps.has(c.id));
-    if (missing.length) {
-      releaseRenderEls();
-      pumps = await primeVideoAt(t, rs, elementOverrides);
-    }
-    // pastikan decode sudah mencapai posisi yang dibutuhkan (akurasi gerak)
-    for (const clip of actives) {
-      const pump = pumps.get(clip.id);
-      if (pump) await pump.waitFor(srcTimeOf(clip, t));
-    }
-    if (f % (fps >> 1) === 0) await ensureImagesReady(t, rs);
-    engine.composeFrame(ctx, t, true, rs, work);
-    const frame = new VideoFrame(canvas, {
-      timestamp: Math.round((t - opts.start) * 1e6),
-      duration: Math.round(1e6 / fps),
-    });
-    encoder.encode(frame, { keyFrame: f % gopSize === 0 });
-    frame.close();
-    while (encoder.encodeQueueSize > 6) await sleep(2);
-    emitProgress((f + 1) / totalFrames);
+    throw e;
   }
-
-  opts.onStage?.("Menyelesaikan berkas...");
-  await encoder.flush();
-  encoder.close();
-  releaseRenderEls();
-  if (localCache) decodeCache.dispose();
-  muxer.finalize();
-  // v1.0.14: bila menulis langsung ke disk, tutup file & kembalikan path
-  // v1.0.15: flush antrean tulis DULU (pastikan semua potongan muxer benar-benar
-  // sampai ke disk) sebelum menutup file; bila ada potongan gagal (mis. disk
-  // penuh) -> abort agar tidak menyisakan file korup.
-  let savedPath: string | undefined;
-  if (writer) {
-    try {
-      await diskFlush?.flush();
-      savedPath = await writer.finish();
-    } catch (e) {
-      await writer.abort();
-      throw e;
-    }
-  }
-  const blob = savedPath ? new Blob() : new Blob([(targetRef as Mp4Target).buffer], { type: mime });
-  return { blob, ext: support.ext, mime, duration: dur, savedPath, size: savedPath ? writer?.bytes ?? 0 : blob.size };
 }
 
 /** estimasi dukungan cepat untuk UI (sinkron dari cache bila sudah di-probe) */

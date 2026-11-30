@@ -170,6 +170,10 @@ export const useEditor = create<EditorState>((set, get) => ({
     autoSub: false,
     subLevel: "ringan" as const,
     parallel: 3,
+    // v1.0.77: gerbang video berikutnya — poster video berikutnya sudah dibuat
+    // saat tersisa 3 bagian terakhir (permintaan pengguna: video macet di
+    // beberapa bagian akhir tidak boleh menggantung seluruh batch)
+    gateSisa: 3,
     quality: "tajam" as const,
     smartSplit: false,
     skipExisting: true,

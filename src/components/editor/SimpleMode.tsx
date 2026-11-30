@@ -6,7 +6,7 @@
 // Semua fitur tetap tersedia di Mode Pro (tombol kanan atas).
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Download, FolderOpen, FolderSearch, Image as ImageIcon, Loader2, Rocket, Scissors, Sparkles, Upload, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Download, FolderOpen, FolderSearch, Image as ImageIcon, Loader2, Rocket, Scissors, SkipForward, Sparkles, Square, Upload, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,7 +16,7 @@ import { useEditor } from "@/lib/editor/store";
 import { fmtEta, fmtSize, fmtTime, POSTER_TEMPLATES } from "@/lib/editor/constants";
 import { bersihkanJudul, COVER_FRAMES, jalurPosterAI, alasanJalurPosterAI, kesalahanPosterAI, POSTER_PROMPT_DEFAULT, providerPosterMivo } from "@/lib/editor/covers";
 import AIKeyCard from "./AIKeyCard";
-import { ensureCoverAsset, regenAllCoverPrompts, regenCoverWithFrame, runBatchExport, triggerDownload } from "@/lib/editor/exporter";
+import { ensureCoverAsset, regenAllCoverPrompts, regenCoverWithFrame, runBatchExport, triggerDownload, batchSkipCurrentVideo, batchStopRender } from "@/lib/editor/exporter";
 import type { CoverConfig, CoverFrameStyle } from "@/lib/editor/types";
 import { FramePicker } from "./FramePicker";
 import { importFiles } from "@/lib/editor/mediaImport";
@@ -666,6 +666,27 @@ export function SimpleMode() {
                       </div>
                     ))}
                   </div>
+                  {/* v1.0.77: TOMBOL MANUAL — lewati video yang macet / hentikan seluruh render */}
+                  {running && (
+                    <div className="flex gap-2 pt-1.5">
+                      <Button
+                        size="sm"
+                        className="h-10 flex-1 gap-1.5 bg-white/[0.06] text-xs font-bold text-gray-200 hover:bg-white/[0.11]"
+                        onClick={() => batchSkipCurrentVideo()}
+                        title="Lewati video yang sedang diproses — lanjut ke video berikutnya"
+                      >
+                        <SkipForward className="h-4 w-4" /> Lewati Video Ini (Next)
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="h-10 flex-1 gap-1.5 border border-red-500/40 bg-red-500/10 text-xs font-bold text-red-300 hover:bg-red-500/20"
+                        onClick={() => batchStopRender()}
+                        title="Hentikan seluruh render export & split"
+                      >
+                        <Square className="h-4 w-4" /> Stop Render
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
 

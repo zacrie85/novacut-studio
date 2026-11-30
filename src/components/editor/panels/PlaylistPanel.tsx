@@ -3,7 +3,7 @@
 // NOVACUT Studio - Panel Playlist (daftar video masuk + menu export khusus + batch export)
 
 import { useEffect, useState } from "react";
-import { ChevronDown, ListVideo, Plus, Rocket, Save, SlidersHorizontal, Sparkles, Trash2, Type, Wand2, Zap } from "lucide-react";
+import { ChevronDown, ListVideo, Plus, Rocket, Save, SkipForward, SlidersHorizontal, Sparkles, Square, Trash2, Type, Wand2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEditor } from "@/lib/editor/store";
 import { fmtTime, partLabel, LABEL_STYLES } from "@/lib/editor/constants";
-import { runBatchExport } from "@/lib/editor/exporter";
+import { runBatchExport, batchSkipCurrentVideo, batchStopRender } from "@/lib/editor/exporter";
 import { loadPlaylistExportConfig, savePlaylistExportConfig } from "@/lib/editor/playlistExport";
 import { requestApplyTarget } from "../ApplyTargetSwitch";
 import { PlaylistFramingControls } from "../FramingControls";
@@ -298,6 +298,15 @@ export function PlaylistPanel() {
           </div>
           <div className="h-1 overflow-hidden rounded bg-white/10">
             <div className="h-full rounded bg-gradient-to-r from-fuchsia-500 to-cyan-400 transition-all" style={{ width: `${Math.max(2, Math.round(exportState.progress * 100))}%` }} />
+          </div>
+          {/* v1.0.77: TOMBOL MANUAL — lewati video yang macet / hentikan seluruh render */}
+          <div className="flex gap-1.5 pt-0.5">
+            <Button size="sm" className="h-7 flex-1 gap-1 bg-white/[0.07] text-[10px] font-bold text-gray-200 hover:bg-white/[0.12]" onClick={() => batchSkipCurrentVideo()} title="Lewati video yang sedang diproses — lanjut ke video berikutnya">
+              <SkipForward className="h-3 w-3" /> Lewati Video Ini
+            </Button>
+            <Button size="sm" className="h-7 flex-1 gap-1 border border-red-500/40 bg-red-500/10 text-[10px] font-bold text-red-300 hover:bg-red-500/20" onClick={() => batchStopRender()} title="Hentikan seluruh render export & split">
+              <Square className="h-3 w-3" /> Stop Render
+            </Button>
           </div>
         </div>
       )}

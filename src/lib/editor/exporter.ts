@@ -7,7 +7,7 @@
 //  2) MODE KOMPATIBEL: rekam real-time via MediaRecorder (jalur lama).
 // Fitur: cover otomatis, teks judul/deskripsi/part, subtitle AI (bahasa Indonesia).
 
-import { bersihkanJudul, grabFrame, aiRecommendTemplates, analyzeVideoFrames, buildBackdropPrompt, buildKisahPrompt, buildPosterPrompt, drawCoverFrame, gradientImage, loadImage, plainCoverDataURL, posterKompositCineDataURL, posterFallbackDataURL, posterRetouchLokalDataURL, posterTimeRange, renderCoverToDataURL, renderPosterTextDataURL, thumbnailPartDataURL, aiPosterizeDataURL, resolvePosterTemplateId, jalurPosterAI } from "./covers";
+import { bersihkanJudul, grabFrame, aiRecommendTemplates, analyzeVideoFrames, buildBackdropPrompt, buildKisahPrompt, buildPosterPrompt, drawCoverFrame, gradientImage, kesalahanPosterAI, loadImage, plainCoverDataURL, posterKompositCineDataURL, posterFallbackDataURL, posterRetouchLokalDataURL, posterTimeRange, renderCoverToDataURL, renderPosterTextDataURL, thumbnailPartDataURL, aiPosterizeDataURL, resolvePosterTemplateId, jalurPosterAI } from "./covers";
 import { COVER_TEMPLATES, partLabel, slugify, uid } from "./constants";
 import { engine } from "./engine";
 import { adjustRangesToSilence, exportRangeFast, fastSupported, AudioDecodeCache } from "./fastExport";
@@ -24,6 +24,41 @@ import { ensureWatermark } from "./watermark";
 import { fillZoomFor } from "./visual";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// =====================================================================
+// v1.0.77: KONTROL MANUAL BATCH — tombol di panel Export & Split:
+//  - "Lewati Video Ini" (Next): bagian-bagian video yang sedang dirender
+//    DILEWATI (tidak jadi dibuat filenya) → batch langsung lanjut ke video
+//    berikutnya. Penyelamat saat video macet di beberapa bagian akhir.
+//  - "Stop Render": seluruh batch dihentikan — bagian berjalan dibatalkan,
+//    tidak ada pekerjaan baru dimulai.
+// Sinyal `aborted` dipegang tiap segmen berjalan; mesin Turbo/kilat memeriksa
+// sinyal ini dan berhenti bersih (writer di-abort, tidak ada file korup).
+// =====================================================================
+export interface BatchAbortSignal {
+  aborted: boolean;
+}
+const batchCtl: {
+  stopReq: boolean;
+  signals: Set<BatchAbortSignal>;
+  /** peta sinyal → indeks film pemiliknya (agar tombol Lewati tahu sinyal film mana) */
+  signalFilm: Map<BatchAbortSignal, number>;
+  skipCurrent: (() => void) | null;
+  stop: (() => void) | null;
+} = { stopReq: false, signals: new Set(), signalFilm: new Map(), skipCurrent: null, stop: null };
+
+/** v1.0.77: LEWATI video yang sedang diproses — lanjut ke video berikutnya (tombol Next) */
+export function batchSkipCurrentVideo() {
+  batchCtl.skipCurrent?.();
+}
+/** v1.0.77: HENTIKAN seluruh render export & split (tombol Stop) */
+export function batchStopRender() {
+  batchCtl.stop?.();
+}
+/** batch sedang berjalan & tombol manual aktif? (utk UI) */
+export function batchManualActive(): boolean {
+  return !!(batchCtl.skipCurrent || batchCtl.stop);
+}
 
 // ===== v1.0.16: bunyi "ting" — AudioContext dibuat sekali, dipakai sepanjang batch =====
 let chimeCtx: AudioContext | null = null;
@@ -1267,10 +1302,28 @@ export async function runBatchExport(assetIds: string[]) {
   // berikutnya menumpuk di atas video yang sedang dirender → cover bisa tertukar.
   // Penyedia lain (Z.ai/Mage/Minimax) tetap paralel seperti biasa.
   const prefsAI = await window.novacutAI?.getAIPrefs?.().catch(() => null);
-  const mivoUrut = prefsAI?.provider === "mivo";
+  // v1.0.77: gerbang urut Mivo hanya berlaku bila memang ADA pembuatan cover
+  // (poster AI di studio Mivo). Bila pengaturan TIDAK memerlukan cover video
+  // (layar judul mati) → video berikutnya LANGSUNG diproses bersamaan seperti
+  // permintaan pengguna: "bisa langsung ke video selanjutnya jika di pengaturan
+  // nya dia tidak memerlukan video cover".
+  const perluCover = pl.showTitleScreen !== false;
+  const mivoUrut = prefsAI?.provider === "mivo" && perluCover;
   if (mivoUrut) {
-    useEditor.getState().patchExportState({ label: "Mode MIVO: poster tiap video dibuat berurutan di studio Mivo — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split (cover tak tertukar)..." });
+    const sisa = Math.max(0, Math.round(Number(pl.gateSisa ?? 3)));
+    useEditor.getState().patchExportState({
+      label:
+        sisa > 0
+          ? `Mode MIVO: poster video berikutnya sudah mulai dibuat saat video sekarang tersisa ${sisa} bagian terakhir (cover tak tertukar — prep tetap satu per satu)...`
+          : "Mode MIVO: poster tiap video dibuat berurutan di studio Mivo — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split (cover tak tertukar)...",
+    });
   }
+  // v1.0.77: aktifkan tombol manual (Lewati / Stop) — dibersihkan di finally
+  batchCtl.stopReq = false;
+  batchCtl.signals.clear();
+  batchCtl.signalFilm.clear();
+  batchCtl.skipCurrent = null;
+  batchCtl.stop = null;
 
   // status per video (progres per baris di panel) — diinisialisasi dari daftar video
   const initJobs: BatchJobView[] = assetIds
@@ -1357,6 +1410,27 @@ export async function runBatchExport(assetIds: string[]) {
     }
     useEditor.getState().patchExportState({ label: `${jobs.length} video siap — mulai merender...` });
 
+    /** v1.0.77: TUNGGU POSTER MIVO — permintaan pengguna: saat token Mivo habis,
+     * dulu poster AI gagal → aplikasi LANGSUNG memakai poster lokal & lanjut
+     * export (cover bukan hasil Mivo). Kini bila penyedia Mivo aktif & gaya
+     * poster dipakai, poster WAJIB hasil AI (aiMade): Mivo gagal → TUNGGU dan
+     * coba lagi tiap 60 dtk sampai poster siap (maks 6 jam), lalu lanjut render.
+     * Tombol Stop membatalkan penantian. */
+    const tungguPosterAI = async (job: BatchJob, jid: string): Promise<string | undefined> => {
+      const t0 = Date.now();
+      const BATAS_MS = 6 * 3600_000;
+      for (;;) {
+        if (batchCtl.stopReq) throw new Error("Dihentikan pengguna");
+        const id = await ensureCoverAsset(job.asset, true);
+        const as = id ? useEditor.getState().assets.find((a) => a.id === id) : undefined;
+        if (id && as?.aiMade) return id;
+        if (Date.now() - t0 > BATAS_MS) return id; // serah ke fallback lokal lama
+        const err = (kesalahanPosterAI() || "poster AI gagal").slice(0, 70);
+        markJob(jid, { label: `Mivo belum siap (${err}) — menunggu poster, coba lagi 60 dtk...` });
+        for (let s = 0; s < 60 && !batchCtl.stopReq; s++) await sleep(1000);
+      }
+    };
+
     /** kerja berat per video (adegan AI / cover / subtitle AI) — LAZY di awal
      * giliran render masing-masing video, dengan status jelas di barisnya */
     const prepJob = async (job: BatchJob, jid: string) => {
@@ -1371,7 +1445,13 @@ export async function runBatchExport(assetIds: string[]) {
         }
         if (!job.frameTimes && !job.coverAssetId) {
           markJob(jid, { label: "Menyiapkan cover..." });
-          job.coverAssetId = await ensureCoverAsset(job.asset, true);
+          // v1.0.77: penyedia Mivo + gaya poster AI → tunggu poster beneran jadi
+          // (token habis = TUNGGU, bukan langsung fallback poster lokal)
+          if (mivoUrut && useEditor.getState().cover.bgStyle === "poster") {
+            job.coverAssetId = await tungguPosterAI(job, jid);
+          } else {
+            job.coverAssetId = await ensureCoverAsset(job.asset, true);
+          }
         }
       }
       // v1.0.30: subtitle MANUAL dari file (.srt/.vtt — menu Teks) — prioritas
@@ -1506,6 +1586,8 @@ export async function runBatchExport(assetIds: string[]) {
     /** bagian yang sudah tuntas per film (termasuk yang dilewati resume) */
     const segDone = new Map<number, Set<number>>();
     const failedSegs = new Map<number, number>();
+    /** v1.0.77: bagian yang DILEWATI manual (tombol Next/Stop) per film */
+    const skippedSegs = new Map<number, number>();
     const segQueue: { vi: number; i: number }[] = [];
     let failedSegments = 0;
     /** terpakai RAM (MB): cache audio PCM film aktif + segmen berjalan */
@@ -1536,10 +1618,14 @@ export async function runBatchExport(assetIds: string[]) {
       doneCount++;
       report();
       const fails = failedSegs.get(vi) || 0;
+      const skips = skippedSegs.get(vi) || 0;
       const job = jobs[vi];
       if (fails > 0) {
         failedSegments += fails;
         markJob(job.origId, { status: "gagal", label: `${fails} bagian gagal ✗` });
+      } else if (skips > 0) {
+        // v1.0.77: film yang dilewati manual — jujur di label, bukan "Selesai ✓"
+        markJob(job.origId, { status: "selesai", progress: 1, label: `Dilewati manual (${skips} bagian tak dirender)` });
       } else {
         markJob(job.origId, { status: "selesai", progress: 1, label: "Selesai ✓" });
         if (pl.soundDone) chime("film");
@@ -1664,7 +1750,9 @@ export async function runBatchExport(assetIds: string[]) {
     };
 
     /** Render SATU bagian — unit kerja antrean global. Mesin Turbo dulu;
-     * bila gagal, bagian ini otomatis diulang dengan mesin kilat lama. */
+     * bila gagal, bagian ini otomatis diulang dengan mesin kilat lama.
+     * v1.0.77: tiap bagian memegang sinyal abort — tombol Lewati/Stop dan
+     * watchdog "render macet" menghentikannya dengan bersih. */
     const renderSegment = async (vi: number, i: number) => {
       const pr = prepped.get(vi)!;
       const job = jobs[vi];
@@ -1673,6 +1761,9 @@ export async function runBatchExport(assetIds: string[]) {
       const total = pr.ranges.length;
       const partTxt = partLabel(pl.labelStyle, i + 1, total, true);
       const tick = makeTick();
+      const sig: BatchAbortSignal = { aborted: false };
+      batchCtl.signals.add(sig);
+      batchCtl.signalFilm.set(sig, vi);
       try {
         useEditor.getState().patchExportState({
           label: `${job.title} — ${partTxt} (${doneCount + 1}/${jobs.length} berjalan)`,
@@ -1785,20 +1876,25 @@ export async function runBatchExport(assetIds: string[]) {
               ...(directSave ? { directSave } : {}),
               audioCache: pr.audio,
               onProgress,
+              signal: sig,
             });
             res = t;
           } catch (e) {
+            // v1.0.77: bagian DIBATALKAN (tombol Lewati/Stop) → jangan diulang dgn
+            // mesin kilat — langsung dilempar agar tercatat "dilewati"
+            if (sig.aborted || (e instanceof Error && e.message.includes("Dibatalkan"))) throw e;
             // v1.0.29: gagal DECODE AUDIO → JANGAN jatuh ke mesin kilat (bisa
             // menghasilkan video bisu juga) — lempar agar bagian tercatat gagal
             // dengan pesan jelas. Gagal lain (dekoder video, dsb.) tetap dicoba
-            // dengan mesin kilat lama seperti biasa.
+            // dengan mesin kilat lama seperti biasa. "Render macet" (watchdog)
+            // ikut dicoba dgn mesin kilat — jalur decode-nya berbeda.
             if (e instanceof Error && e.message.includes("Audio sumber gagal")) throw e;
             // Turbo gagal untuk bagian ini — mesin kilat lama mengerjakan bagian ini
             console.warn(`Turbo gagal (${partTxt}) — pakai mesin kilat lama:`, e);
-            res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress });
+            res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });
           }
         } else {
-          res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress });
+          res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });
         }
         await blobResult(res.blob, `${slugify(job.title)}-${slugify(partTxt)}${res.ext}`, i + 1, total, proj.duration, res.savedPath, res.size);
         // v1.0.71: file *-thumb.jpg TIDAK lagi ditulis ke folder hasil split
@@ -1806,16 +1902,26 @@ export async function runBatchExport(assetIds: string[]) {
         // gambar SAMA terpasang dari memori lewat asset, tanpa file terpisah)
         markSegDone(vi, i, total);
       } catch (e) {
-        console.error(`Export gagal: ${job.title} ${partTxt}`, e);
-        failedSegs.set(vi, (failedSegs.get(vi) || 0) + 1);
-        const m = e instanceof Error ? e.message : "error";
-        markJob(jid, { label: `${partTxt} gagal ✗ (${m})` });
+        // v1.0.77: bagian yang DIBATALKAN manual dihitung "dilewati" — BUKAN gagal
+        if (sig.aborted || (e instanceof Error && e.message.includes("Dibatalkan")) || (e instanceof Error && e.message.includes("Dihentikan pengguna"))) {
+          skippedSegs.set(vi, (skippedSegs.get(vi) || 0) + 1);
+          markJob(jid, { label: `${partTxt} dilewati (manual)` });
+        } else {
+          console.error(`Export gagal: ${job.title} ${partTxt}`, e);
+          failedSegs.set(vi, (failedSegs.get(vi) || 0) + 1);
+          const m = e instanceof Error ? e.message : "error";
+          markJob(jid, { label: `${partTxt} gagal ✗ (${m})` });
+        }
         markSegDone(vi, i, total); // tetap dihitung tuntas agar film bisa tamat
+      } finally {
+        batchCtl.signals.delete(sig);
+        batchCtl.signalFilm.delete(sig);
       }
     };
 
     /** Penjadwal antrean global: prep film (maks 2 bersamaan, kerja AI/IO) +
-     * segmen (maks sesuai setelan PARALEL pengguna, clamp 1-5, & anggaran RAM ~1,5 GB). */
+     * segmen (maks sesuai setelan PARALEL pengguna, clamp 1-5, & anggaran RAM ~1,5 GB).
+     * v1.0.77: + tombol manual LEWATI video ini & STOP seluruh render. */
     const runTurboQueue = async (): Promise<number> => {
       const RAM_BUDGET_MB = 1500;
       // v1.0.24: hormati setelan PARALEL pengguna (dulu selalu 5 paksa dan setelan
@@ -1830,56 +1936,129 @@ export async function runBatchExport(assetIds: string[]) {
       const MAX_CONC = Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));
       const PREP_CONC = mivoUrut ? 1 : Math.min(2, Math.max(1, jobs.length));
       // v1.0.75: GERBANG URUT MIVO — prep film N+1 (poster cover di studio Mivo)
-      // HANYA boleh mulai setelah SEMUA segmen film N TUNTAS render/export/split.
-      // Celah v1.0.66-74: prep antar-film memang berurutan (PREP_CONC 1), TAPI
-      // begitu prep film N BERAKHIR (poster jadi + bagiannya masuk antrean),
-      // prep film N+1 langsung mulai — padahal bagian film N MASIH DIRENDER.
-      // Poster video berikutnya dibuat saat video sekarang masih berjalan →
-      // studio Mivo terbuka lagi → state cover global tertimpa poster baru →
-      // bagian film N yang belum selesai mengambil cover yang SALAH (keluhan
-      // pengguna: "salah pasang cover di video yang sedang berjalan"). Kini
-      // sesuai alur permintaan pengguna: poster N → render/split N (SEMUA bagian
-      // tuntas) → baru poster N+1 → render/split N+1 — selama video berjalan
-      // TIDAK ADA pembuatan poster.
+      // hanya boleh mulai setelah bagian-bagian film N hampir selesai.
+      // (Akar gerbang v1.0.75: dulu poster video berikutnya dibuat selama video berjalan
+      // — studio Mivo terbuka lagi → state cover global tertimpa poster
+      // baru → salah pasang cover di video yang sedang berjalan. gateSisa 0 =
+      // aturan ketat lama v1.0.75; gateSisa > 0 = pengecualian yang diminta
+      // pengguna v1.0.77.)
+      // v1.0.77 — PENGECEUALIAN 3 BAGIAN TERAKHIR (permintaan pengguna): film yang
+      // macet di beberapa bagian akhir TIDAK BOLEH menggantung seluruh batch 1 jam.
+      // Bila tersisa ≤ gateSisa bagian (setelan "Gerbang Video Berikutnya", bawaan 3),
+      // poster video berikutnya sudah dibuat & bagiannya langsung dirender bersamaan.
+      // gateSisa 0 = perilaku lama v1.0.75 (tunggu tuntas 100%).
       const filmTuntas = (vi: number): boolean => {
         const total = jobParts[vi];
         if (!total) return false; // film belum pernah prep — pasti belum tuntas
         const d = segDone.get(vi);
         return !!d && d.size >= total;
       };
+      const gateSisa = mivoUrut ? Math.max(0, Math.round(Number(pl.gateSisa ?? 3))) : 0;
       const bolehPrepMivo = (vi: number): boolean => {
         if (!mivoUrut) return true; // penyedia lain: perilaku lama (prep overlap)
-        for (let p = 0; p < vi; p++) if (!filmTuntas(p)) return false;
+        for (let p = 0; p < vi; p++) {
+          if (filmTuntas(p)) continue;
+          const d = segDone.get(p);
+          if (!d) return false; // film sebelumnya belum disiapkan — tahan urutan
+          if (jobParts[p] - d.size > gateSisa) return false; // masih banyak sisa
+        }
         return true;
       };
+      // ===== v1.0.77: kontrol manual =====
+      const skipSet = new Set<number>(); // film yang diminta dilewati pengguna
+      const prepAktif = new Set<number>(); // film yang sedang disiapkan
+      let stopReq = false;
       let prepNext = 0;
       let prepRunning = 0;
       let segRunning = 0;
+      /** pompa antrean — didefinisikan di bawah (penunjuk awal kosong) */
+      let pump: () => void = () => undefined;
+      /** LEWATI video yang sedang diproses: semua bagiannya dibatalkan/dibuang
+       * (tanpa file), film dinyatakan tuntas → batch langsung lanjut ke video
+       * berikutnya. Menekan tombol di panel = memanggil ini. */
+      const lewatiFilmAktif = () => {
+        if (stopReq) return;
+        let target = -1;
+        for (let vi = 0; vi < jobs.length; vi++) {
+          const d = segDone.get(vi);
+          const sudahDisentuh = !!d || prepAktif.has(vi);
+          if (!sudahDisentuh) continue; // belum diproses — bukan "yang sedang berjalan"
+          if (d && filmTuntas(vi)) continue; // sudah tuntas
+          target = vi;
+          break;
+        }
+        if (target < 0) {
+          // tidak ada film aktif — ambil film pertama yang belum tuntas
+          for (let vi = 0; vi < jobs.length; vi++) {
+            if (!filmTuntas(vi)) {
+              target = vi;
+              break;
+            }
+          }
+        }
+        if (target < 0) return;
+        skipSet.add(target);
+        markJob(jobs[target].origId, { label: "Dilewati manual — lanjut video berikutnya..." });
+        // batalkan segmen film target yang sedang berjalan
+        for (const [sig, owner] of batchCtl.signalFilm) {
+          if (owner === target) sig.aborted = true;
+        }
+        useEditor.getState().patchExportState({ label: `Video dilewati manual — ${jobs[target].title} dihentikan, lanjut video berikutnya...` });
+        pump();
+      };
+      /** STOP seluruh render export & split (permintaan pengguna): bagian berjalan
+       * dibatalkan bersih, tidak ada pekerjaan baru, batch ditutup. */
+      const stopSemua = () => {
+        if (stopReq) return;
+        stopReq = true;
+        for (const sig of batchCtl.signals) sig.aborted = true;
+        useEditor.getState().patchExportState({ label: "STOP ditekan — menghentikan render export & split, menunggu bagian berjalan berhenti..." });
+        pump();
+      };
+      batchCtl.skipCurrent = lewatiFilmAktif;
+      batchCtl.stop = stopSemua;
       await new Promise<void>((resolve) => {
         let settled = false;
-        const pump = () => {
+        // pompa antrean — ditetapkan ke variabel luar agar tombol manual
+        // (lewatiFilmAktif/stopSemua) bisa memanggilnya kapan pun
+        pump = () => {
           if (settled) return;
           // mulai prep film berikutnya — v1.0.75: DIJAGA GERBANG URUT MIVO
-          // (bolehPrepMivo): prep film N+1 ditahan sampai SEMUA bagian film N
-          // selesai dirender; pump() dipanggil lagi tiap segmen tuntas sehingga
-          // gerbang terbuka otomatis tepat setelah film sebelumnya tamat
-          while (prepRunning < PREP_CONC && prepNext < jobs.length && bolehPrepMivo(prepNext)) {
+          // (bolehPrepMivo); v1.0.77: + pengecualian "tersisa ≤ gateSisa bagian"
+          // + tombol manual (Stop menahan pekerjaan baru; film yang dilewati
+          // tidak disiapkan sama sekali)
+          while (prepRunning < PREP_CONC && prepNext < jobs.length && !stopReq && bolehPrepMivo(prepNext)) {
+            if (skipSet.has(prepNext)) {
+              const vi = prepNext++;
+              const total = Math.max(1, jobParts[vi] || 1);
+              const done = segDone.get(vi) ?? new Set<number>();
+              for (let i = 0; i < total; i++) done.add(i);
+              segDone.set(vi, done);
+              skippedSegs.set(vi, total);
+              markJob(jobs[vi].origId, { label: "Dilewati manual — tidak dirender" });
+              finishFilmIfDone(vi, total);
+              continue;
+            }
             const vi = prepNext++;
             prepRunning++;
+            prepAktif.add(vi);
             filmActive.add(vi);
             void prepFilm(jobs[vi], vi)
               .catch((e) => {
                 console.error("Persiapan film gagal:", jobs[vi].title, e);
-                failedSegs.set(vi, (failedSegs.get(vi) || 0) + 1);
+                const batal = e instanceof Error && (e.message.includes("Dibatalkan") || e.message.includes("Dihentikan pengguna"));
+                if (batal) skippedSegs.set(vi, (skippedSegs.get(vi) || 0) + 1);
+                else failedSegs.set(vi, (failedSegs.get(vi) || 0) + 1);
                 const total = Math.max(1, jobParts[vi] || 1);
                 const done = segDone.get(vi) ?? new Set<number>();
                 for (let i = 0; i < total; i++) done.add(i);
                 segDone.set(vi, done);
-                markJob(jobs[vi].origId, { label: `Gagal: ${e instanceof Error ? e.message : "error"}` });
+                markJob(jobs[vi].origId, { label: batal ? "Dihentikan pengguna" : `Gagal: ${e instanceof Error ? e.message : "error"}` });
                 finishFilmIfDone(vi, total);
               })
               .finally(() => {
                 prepRunning--;
+                prepAktif.delete(vi);
                 ramUsed += filmRamMB(vi);
                 pump();
               });
@@ -1887,6 +2066,16 @@ export async function runBatchExport(assetIds: string[]) {
           // tarik segmen dari antrean selama anggaran masih cukup
           while (segQueue.length && segRunning < MAX_CONC) {
             const t = segQueue[0];
+            // v1.0.77: film yang DILEWATI manual — bagian antreannya dibuang tanpa dirender
+            if (skipSet.has(t.vi)) {
+              segQueue.shift();
+              const totalSk = prepped.get(t.vi)?.ranges.length ?? Math.max(1, jobParts[t.vi] || 1);
+              skippedSegs.set(t.vi, (skippedSegs.get(t.vi) || 0) + 1);
+              markJob(jobs[t.vi].origId, { label: `${partLabel(pl.labelStyle, t.i + 1, totalSk, true)} dilewati (manual)` });
+              markSegDone(t.vi, t.i, totalSk);
+              continue;
+            }
+            if (stopReq) break; // Stop: tidak ada bagian baru dimulai
             const pr = prepped.get(t.vi);
             if (!pr) break; // film belum selesai disiapkan — tunggu
             const w = segRamMB(t.vi, Math.max(0.1, pr.ranges[t.i].end - pr.ranges[t.i].start));
@@ -1901,7 +2090,11 @@ export async function runBatchExport(assetIds: string[]) {
               pump();
             });
           }
-          if (prepRunning === 0 && segRunning === 0 && prepNext >= jobs.length && segQueue.length === 0) {
+          if (
+            prepRunning === 0 &&
+            segRunning === 0 &&
+            (stopReq || (prepNext >= jobs.length && segQueue.length === 0))
+          ) {
             settled = true;
             resolve();
           }
@@ -2023,13 +2216,22 @@ export async function runBatchExport(assetIds: string[]) {
     engine.syncSize();
     engine.pause();
     engine.seek(0);
-    // tandai pekerjaan yang tak sempat selesai (batch berhenti karena error)
+    // tandai pekerjaan yang tak sempat selesai (batch berhenti karena error / tombol Stop)
+    const dihentikan = batchCtl.stopReq;
     for (const j of useEditor.getState().batchJobs) {
-      if (j.status === "jalan" || j.status === "antre") useEditor.getState().patchBatchJob(j.id, { status: "gagal", label: "Terhenti" });
+      if (j.status === "jalan" || j.status === "antre") useEditor.getState().patchBatchJob(j.id, { status: "gagal", label: dihentikan ? "Dihentikan pengguna" : "Terhenti" });
     }
+    // v1.0.77: matikan tombol manual (batch sudah berakhir)
+    batchCtl.skipCurrent = null;
+    batchCtl.stop = null;
+    batchCtl.signals.clear();
+    batchCtl.signalFilm.clear();
     const auto = isAutoSaveActive();
     const stEnd = useEditor.getState();
-    if (!stEnd.exportState.label.startsWith("Gagal")) {
+    if (dihentikan) {
+      // v1.0.77: STOP ditekan pengguna — jangan bilang "selesai" / jangan shutdown
+      stEnd.patchExportState({ running: false, label: `Render DIHENTIKAN pengguna ⏹ — file yang sudah jadi tetap tersimpan di folder hasil${failedCount > 0 ? ` (${failedCount} file gagal sebelum dihentikan)` : ""}`, progress: stEnd.exportState.progress });
+    } else if (!stEnd.exportState.label.startsWith("Gagal")) {
       // v1.0.15: bila ada file yang gagal, jangan bilang "semua tersimpan ✓"
       if (failedCount > 0) {
         stEnd.patchExportState({ running: false, label: `Batch selesai — ${failedCount} file GAGAL ✗ (lihat keterangan merah di daftar)`, progress: 1 });
@@ -2040,10 +2242,10 @@ export async function runBatchExport(assetIds: string[]) {
       stEnd.patchExportState({ running: false, progress: 1 });
     }
     // v1.0.16: bunyi tuntas + notifikasi Windows + auto-shutdown (bila diaktifkan)
-    if (pl.soundDone) chime("done");
-    const shutOk = pl.autoShutdown && isDesktopFS() && failedCount === 0;
-    if (!shutOk && isDesktopFS() && (pl.soundDone || failedCount > 0)) {
-      void notifyDesktop("NOVACUT Studio", failedCount > 0 ? `Batch selesai — ${failedCount} file gagal ✗` : `Batch selesai — semua file tersimpan ✓`);
+    if (pl.soundDone && !dihentikan) chime("done");
+    const shutOk = pl.autoShutdown && isDesktopFS() && failedCount === 0 && !dihentikan;
+    if (!shutOk && isDesktopFS() && !dihentikan && (pl.soundDone || failedCount > 0)) {
+      void notifyDesktop("NOVACUT Studio", failedCount > 0 ? `Batch selesai — ${failedCount} file gagal ✗` : "Batch selesai — semua file tersimpan ✓");
     }
     if (shutOk) {
       const st3 = useEditor.getState();

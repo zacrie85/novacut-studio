@@ -65,7 +65,7 @@ harus(main.includes("const hashJauh = (a, b)") && main.includes("beda <= 8"), "p
 harus(main.includes("const hashSudahAda = (h)") && main.includes("selesaiHash"), "kandidat panen ditolak bila sidik pikselnya sudah pernah tercatat");
 harus(main.includes("selesaiHash.push(h);"), "sidik poster terpanen dicatat SELAMANYA (bukan cuma URL)");
 const exp = fs.readFileSync("src/lib/editor/exporter.ts", "utf8");
-harus(exp.includes("const mivoUrut = prefsAI?.provider === \"mivo\";"), "penyedia Mivo terdeteksi di runBatchExport");
+harus(exp.includes("const mivoUrut = prefsAI?.provider === \"mivo\" && perluCover;"), "penyedia Mivo terdeteksi di runBatchExport — gerbang hanya bila cover memang perlu dibuat (v1.0.77: tanpa cover → video berikutnya langsung diproses)");
 // v1.0.71: prep antar-video tetap BERURUTAN utk Mivo (poster tidak tertukar), tetapi
 // bagian split 1 video sumber dirender PARALEL lagi (MAX_CONC tidak dipaksa 1)
 harus(exp.includes("const MAX_CONC = Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));"), "MAX_CONC PARALEL utk semua penyedia — 3 bagian split 1 video sumber dirender bersamaan (v1.0.71)");
@@ -160,11 +160,35 @@ harus(fs.readFileSync("src/components/editor/AIKeyCard.tsx", "utf8").includes("S
 
 console.log("(1k) statis — V1.0.75: GERBANG URUT MIVO — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split:");
 harus(exp.includes("const filmTuntas = (vi: number): boolean =>") && exp.includes("const bolehPrepMivo = (vi: number): boolean =>"), "gerbang urut ada di penjadwal antrean (filmTuntas + bolehPrepMivo)");
-harus(exp.includes("while (prepRunning < PREP_CONC && prepNext < jobs.length && bolehPrepMivo(prepNext))"), "loop prep DIJAGA gerbang — prep film N+1 tertahan sampai film N tuntas");
+harus(exp.includes("while (prepRunning < PREP_CONC && prepNext < jobs.length && !stopReq && bolehPrepMivo(prepNext))"), "loop prep DIJAGA gerbang + Stop — prep film N+1 tertahan sampai film N hampir tuntas / dihentikan");
 harus(exp.includes("if (!mivoUrut) return true; // penyedia lain: perilaku lama (prep overlap)"), "gerbang hanya untuk penyedia Mivo — penyedia lain perilaku lama");
 harus(exp.includes("if (!total) return false; // film belum pernah prep — pasti belum tuntas") && exp.includes("return !!d && d.size >= total;"), "film tuntas = SEMUA bagiannya selesai (belum prep / belum semua segmen = belum tuntas)");
 harus(exp.includes("selama video berjalan") && exp.includes("salah pasang cover"), "komentar menjelaskan akar bug: poster video berikutnya menimpa cover video yang sedang berjalan");
 harus(exp.includes("poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split"), "pesan status Mode MIVO menjelaskan urutan baru ke pengguna");
+
+console.log("(1l) statis — V1.0.77: PENGECEUALIAN 3 BAGIAN TERAKHIR + TOMBOL MANUAL + WATCHDOG + ANTAR-TOKEN:");
+harus(exp.includes("const gateSisa = mivoUrut ? Math.max(0, Math.round(Number(pl.gateSisa ?? 3))) : 0;"), "gerbang dibuka Lebih Awal: setelan gateSisa (bawaan 3 bagian terakhir)");
+harus(exp.includes("if (jobParts[p] - d.size > gateSisa) return false;"), "poster video berikutnya boleh mulai saat tersisa ≤ gateSisa bagian (video macet tak menggantung batch)");
+harus(exp.includes("export function batchSkipCurrentVideo()") && exp.includes("export function batchStopRender()"), "TOMBOL MANUAL diekspor: Lewati video ini (Next) + Stop render");
+harus(exp.includes("const lewatiFilmAktif") && exp.includes("const stopSemua") && exp.includes("skipSet.has(t.vi)"), "penjadwal mendukung LEWATI (bagian dibuang tanpa file) & STOP (tidak ada pekerjaan baru)");
+harus(exp.includes("const sig: BatchAbortSignal = { aborted: false };") && exp.includes("signal: sig"), "sinyal abort per bagian dikirim ke mesin Turbo/kilat");
+harus(exp.includes("dihentikan") && exp.includes("Render DIHENTIKAN pengguna"), "Stop ditekan: label akhir jujur 'DIHENTIKAN pengguna' + shutdown/chime dibatalkan");
+const turbo = fs.readFileSync("src/lib/editor/turboExport.ts", "utf8");
+const fast = fs.readFileSync("src/lib/editor/fastExport.ts", "utf8");
+harus(turbo.includes("const STALL_MS = 10 * 60 * 1000;") && fast.includes("export const STALL_MS = 10 * 60 * 1000;"), "WATCHDOG 10 MENIT di dua mesin — render macet tidak menggantung 1 jam lagi");
+harus(turbo.includes("hardwareAcceleration: \"prefer-hardware\"") && fast.includes("hardwareAcceleration: \"prefer-hardware\""), "encoder GPU dulu (prefer-hardware) — export & split lebih cepat");
+harus(turbo.includes("purgePartialFile(opts.directSave!.dir") && fast.includes("purgePartialFile(opts.directSave!.dir"), "file parsial hasil abort DIKOSONGKAN — resume tidak mengira file rusak sbg sudah ada");
+harus(exp.includes("const tungguPosterAI") && exp.includes("menunggu poster, coba lagi 60 dtk"), "TOKEN HABIS: tunggu poster Mivo + coba ulang 60 dtk (tidak langsung fallback poster lokal)");
+harus(exp.includes("Mivo belum siap"), "status menunggu poster terlihat di baris video");
+const types = fs.readFileSync("src/lib/editor/types.ts", "utf8");
+harus(types.includes("gateSisa?: number;"), "tipe PlaylistExportConfig punya gateSisa");
+const storec = fs.readFileSync("src/lib/editor/store.ts", "utf8");
+harus(storec.includes("gateSisa: 3,"), "bawaan store gateSisa = 3");
+const pexp = fs.readFileSync("src/components/editor/panels/PlaylistExportPanel.tsx", "utf8");
+const simp2 = fs.readFileSync("src/components/editor/SimpleMode.tsx", "utf8");
+harus(pexp.includes("batchSkipCurrentVideo()") && pexp.includes("batchStopRender()") && simp2.includes("batchSkipCurrentVideo()") && simp2.includes("batchStopRender()"), "tombol LEWATI/STOP tampil di Playlist Export panel & Mode Sederhana saat render berjalan");
+const formc = fs.readFileSync("src/components/editor/panels/PlaylistSettingsForm.tsx", "utf8");
+harus(formc.includes("Gerbang Video Berikutnya") && formc.includes("pl-gatesisa"), "setelan baru 'Gerbang Video Berikutnya' di form pengaturan");
 
 console.log("(2) perilaku antrean FIFO (simulasi):");
 const buatRantai = () => {
@@ -206,14 +230,13 @@ const buatRantai = () => {
   for (let i = 0; i < 6; i += 2) pasangan.push([waktu[i], waktu[i + 1]]);
   const bebasTumpuk = pasangan.every(([m, s], i) => s > m && (i === 0 || m >= pasangan[i - 1][1]));
   harus(bebasTumpuk, "satu poster pada satu waktu — tidak ada dua giliran berjalan bersamaan");
-  console.log("(3) simulasi GERBANG URUT MIVO — poster N+1 baru mulai setelah SEMUA bagian N tuntas (aturan persis runTurboQueue):");
+  console.log("(3) simulasi GERBANG URUT MIVO — v1.0.77: poster N+1 boleh mulai saat film sebelumnya tersisa ≤ gateSisa bagian (aturan persis runTurboQueue):");
   // Simulasi tick: prep instan (poster jadi + bagian masuk antrean), render 1
   // bagian = 1 tick, MAX_CONC 3, PREP_CONC 1 — meniru pompa runTurboQueue.
-  // Pengecekan: saat poster film N mulai, SEMUA film sebelumnya harus sudah
-  // tuntas 100% (semua bagiannya selesai dirender) — bila tidak, poster/video
-  // bertumpuk (bug salah pasang cover v1.0.66-74).
-  const simulasikan = (dgnGerbang) => {
-    const film = [2, 1, 2]; // 3 video: 2, 1, 2 bagian split
+  // Aturan v1.0.77 (persis kode): film sebelumnya tuntas ATAU tersisa ≤ gateSisa
+  // bagian → poster film berikutnya boleh dibuat. gateSisa 0 = aturan ketat lama
+  // v1.0.75 (tunggu tuntas 100% — anti salah pasang cover).
+  const simulasikan = (dgnGerbang, gateSisa = 0, film = [2, 1, 2]) => {
     const jobParts = [];
     const segDone = film.map(() => new Set());
     const segQueue = [];
@@ -228,7 +251,11 @@ const buatRantai = () => {
     };
     const bolehPrepMivo = (vi) => {
       if (!dgnGerbang) return true; // logika LAMA v1.0.66-74: tanpa gerbang
-      for (let p = 0; p < vi; p++) if (!filmTuntas(p)) return false;
+      for (let p = 0; p < vi; p++) {
+        if (filmTuntas(p)) continue;
+        if (!jobParts[p]) return false; // film sebelumnya belum di-prep — tahan urutan (persis kode: segDone.get(p) undefined)
+        if (jobParts[p] - segDone[p].size > gateSisa) return false; // masih banyak sisa
+      }
       return true;
     };
     const pump = () => {
@@ -259,10 +286,24 @@ const buatRantai = () => {
     return posterSiap;
   };
 
-  const dgnGerbang = simulasikan(true);
+  // gateSisa 0 = aturan ketat lama v1.0.75 (masih tersedia di setelan)
+  const dgnGerbang = simulasikan(true, 0);
   harus(dgnGerbang[0] === true, "video 1: poster langsung mulai (tidak ada video sebelumnya)");
-  harus(dgnGerbang[1] === true, "dgn gerbang: poster video 2 baru mulai SETELAH SEMUA bagian video 1 tuntas dirender");
-  harus(dgnGerbang[2] === true, "dgn gerbang: poster video 3 baru mulai SETELAH SEMUA bagian video 2 tuntas dirender");
+  harus(dgnGerbang[1] === true, "gateSisa 0 (aturan lama): poster video 2 baru mulai SETELAH SEMUA bagian video 1 tuntas dirender");
+  harus(dgnGerbang[2] === true, "gateSisa 0 (aturan lama): poster video 3 baru mulai SETELAH SEMUA bagian video 2 tuntas dirender");
+
+  // v1.0.77: gateSisa 3 (BWAAN BARU) — pengecualian 3 bagian terakhir
+  const sisa3 = simulasikan(true, 3);
+  harus(sisa3[0] === true, "gateSisa 3: video 1 poster langsung mulai");
+  harus(sisa3[1] === false, "gateSisa 3: poster video 2 mulai SAAT video 1 masih dirender tapi tersisa ≤ 3 bagian — PENGECUALIAN ANTI-MACET berfungsi");
+  harus(sisa3[2] === false, "gateSisa 3: poster video 3 juga mulai saat film 0 sisa 2 & film 1 sisa ≤3 bagian (keduanya masuk pengecualian)");
+
+  // film PANJANG 6 bagian — kasus persis keluhan pengguna (macet di 3 bagian akhir)
+  const panjang0 = simulasikan(true, 0, [6, 2, 2]);
+  harus(panjang0[1] === true, "film 6 bagian, gateSisa 0: poster video 2 menunggu SEMUA 6 bagian video 1 tuntas (aturan lama)");
+  const panjang3 = simulasikan(true, 3, [6, 2, 2]);
+  harus(panjang3[1] === false, "film 6 bagian, gateSisa 3: begitu tersisa 3 bagian terakhir video 1, poster video 2 LANGSUNG mulai (permintaan pengguna v1.0.77)");
+  harus(panjang3[2] === false, "film 6 bagian, gateSisa 3: poster video 3 mulai saat video 1 tersisa 3 bagian & video 2 tersisa ≤3 (pengecualian berlaku berlapis)");
 
   const tanpaGerbang = simulasikan(false);
   harus(tanpaGerbang[1] === false, "tanpa gerbang (logika lama): poster video 2 mulai SAAT video 1 masih dirender — bug salah pasang cover terbukti oleh simulasi");
