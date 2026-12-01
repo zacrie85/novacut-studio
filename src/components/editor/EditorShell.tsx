@@ -27,6 +27,7 @@ import { totalDuration, useEditor } from "@/lib/editor/store";
 import { fmtTime } from "@/lib/editor/constants";
 import { engine } from "@/lib/editor/engine";
 import { loadPlaylistExportConfig } from "@/lib/editor/playlistExport";
+import { initAutoSetelan, loadSavedTab, saveTab } from "@/lib/editor/autoSetelan";
 import { applyTextStyleToStore } from "@/lib/editor/textStyle";
 import { ensureAppFonts } from "@/lib/editor/fonts";
 import { loadLastUiMode, saveUiMode, welcomeSkipped } from "@/lib/editor/uiPrefs";
@@ -42,8 +43,19 @@ const QUALITY_OPTIONS: { id: 720 | 1080; label: string }[] = [
 ];
 
 export function EditorShell() {
-  const [leftTab, setLeftTab] = useState("media");
-  const [rightTab, setRightTab] = useState("klip");
+  // v1.0.79: menu kiri/kanan terakhir yang dipilih diingat saat aplikasi dibuka
+  // lagi (divalidasi dgn daftar tab resmi agar nilai basi tidak jadi panel kosong)
+  const [leftTab, setLeftTab] = useState(() => {
+    const t = loadSavedTab("left");
+    return t && ["media", "playlist", "langsung", "musik", "cover"].includes(t) ? t : "media";
+  });
+  const [rightTab, setRightTab] = useState(() => {
+    const t = loadSavedTab("right");
+    return t && ["klip", "efek", "teks", "export"].includes(t) ? t : "klip";
+  });
+  // setiap pindah menu langsung tersimpan — aplikasi terbuka di menu yang sama
+  useEffect(() => saveTab("left", leftTab), [leftTab]);
+  useEffect(() => saveTab("right", rightTab), [rightTab]);
   const uiMode = useEditor((s) => s.uiMode);
   const project = useEditor((s) => s.project);
   const clips = useEditor((s) => s.clips);
@@ -63,9 +75,12 @@ export function EditorShell() {
     if (selectedClipId) setRightTab("klip");
   }, [selectedClipId]);
 
-  // pulihkan setelan tersimpan saat aplikasi dibuka: menu Playlist Export + gaya
-  // tulisan (ukuran huruf & font) + muat font sinematik bundel (offline)
+  // pulihkan setelan tersimpan saat aplikasi dibuka: SEMUA setelan terakhir
+  // (v1.0.79 "Aplikasi mengingat setelan terakhir" — panel Export, Cover, snap,
+  // kualitas; tanpa perlu tombol) + menu Playlist Export + gaya tulisan
+  // (ukuran huruf & font) + muat font sinematik bundel (offline)
   useEffect(() => {
+    initAutoSetelan();
     useEditor.getState().setPlaylistExport(loadPlaylistExportConfig());
     applyTextStyleToStore(useEditor.getState().setTexts);
     void ensureAppFonts().then(() => {
