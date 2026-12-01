@@ -131,13 +131,17 @@ export interface TurboFrame {
 }
 
 /** Baca + decode sampel video [startSrc, endSrc) — hasil urut presentasi (cts).
- * Frame sebelum startSrc ikut didecode (butuh sebagai referensi) lalu dibuang. */
+ * Frame sebelum startSrc ikut didecode (butuh sebagai referensi) lalu dibuang.
+ * v1.0.80: `hw` memilih GPU/software; `killRef` = handle paksa-tutup utk watchdog
+ * mandiri (dekoder GPU macet → ditutup paksa agar await yang menggantung selesai). */
 async function* decodeVideoRange(
   file: Blob,
   tr: DemuxTrackInfo,
   startSrc: number,
   endSrc: number,
-  guard?: TurboGuard
+  guard?: TurboGuard,
+  hw?: "prefer-hardware" | "no-preference",
+  killRef?: { kill?: () => void }
 ): AsyncGenerator<TurboFrame> {
   const samples = tr.samples;
   const startUs = Math.round(startSrc * 1e6) - 2000;
@@ -150,12 +154,20 @@ async function* decodeVideoRange(
       err = e instanceof Error ? e : new Error(String(e));
     },
   });
+  if (killRef) killRef.kill = () => {
+    try {
+      if (dec.state !== "closed") dec.close(); // paksa gagal: await yang menggantung lepas
+    } catch {
+      /* sudah tertutup */
+    }
+  };
   dec.configure({
     codec: tr.codec,
     description: tr.description as unknown as BufferSource,
     optimizeForLatency: false,
     // v1.0.78: dekoder GPU dulu bila tersedia (decode lebih cepat)
-    hardwareAcceleration: "prefer-hardware",
+    // v1.0.80: bila GPU macet (watchdog menembak) → dicoba ulang tanpa GPU
+    hardwareAcceleration: hw ?? "prefer-hardware",
   });
   const cleanup = () => {
     try {
@@ -163,6 +175,7 @@ async function* decodeVideoRange(
     } catch {
       /* abaikan */
     }
+    if (killRef) killRef.kill = undefined; // v1.0.80: jangan tutup dekoder yang sudah selesai
     for (const f of pending) f.close();
     pending.length = 0;
   };
@@ -352,6 +365,9 @@ export interface TurboSegmentOptions {
   audioCopy?: boolean;
   /** v1.0.77: sinyal abort (tombol Lewati/Stop di panel export) */
   signal?: TurboAbortSignal;
+  /** v1.0.80: GPU dimatikan (decode & encode software) — dipakai saat watchdog
+   * menembak karena dekoder/enkoder GPU macet (driver) — dicoba ulang tanpa GPU */
+  softGpu?: boolean;
 }
 
 export interface TurboSegmentResult {
@@ -398,6 +414,46 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
   const totalFrames = Math.max(1, Math.ceil(totalDur * fps));
   const gopSize = fps * 4; // v1.0.78: keyframe tiap 4 dtk (dulu 2) — encode lebih cepat & file lebih kecil, kualitas tetap
 
+  // v1.0.80: WATCHDOG MANDIRI — dulu watchdog hanya hidup bila loop render masih
+  // berjalan (cek() dipanggil antar frame). Bila SATU await menggantung total
+  // (dekoder GPU macet — masalah driver, baca berkas macet, enkoder macet),
+  // cek() tidak pernah tereksekusi lagi → bagian diam SELAMANYA (keluhan
+  // pengguna v1.0.79: bagian 1-3 tidak bergerak 10 menit lebih, angka beku).
+  // Kini timer INDEPENDEN berjalan di luar kerja render: 10 menit tanpa
+  // kemajuan → dekoder/enkoder DITUTUP PAKSA (await yang menggantung langsung
+  // gagal) dan bagian DILEMPAR via Promise.race → otomatis dicoba ulang dengan
+  // GPU mati (softGpu) / mesin kilat — batch tidak bisa menggantung lagi.
+  const bunuh: Array<() => void> = []; // penutup paksa sumber daya (dekoder/enkoder)
+  let wdLepas: ((e: Error) => void) | null = null;
+  const wdTolak = new Promise<never>((_, rej) => {
+    wdLepas = rej;
+  });
+  let wdHidup = true;
+  const wdTimer = setInterval(() => {
+    if (!wdHidup || opts.signal?.aborted) return;
+    if (performance.now() - lastBeat <= STALL_MS) return;
+    wdHidup = false;
+    clearInterval(wdTimer);
+    console.warn("WATCHDOG MANDIRI (Turbo): tanpa kemajuan lama — dekoder/enkoder ditutup paksa, bagian dilempar");
+    for (const k of bunuh) {
+      try {
+        k();
+      } catch {
+        /* abaikan */
+      }
+    }
+    wdLepas?.(new Error(`Render macet lebih ${Math.round(STALL_MS / 60000)} menit tanpa kemajuan — bagian dihentikan otomatis (watchdog mandiri)`));
+  }, 15_000);
+  const wdSelesai = () => {
+    if (!wdHidup) return;
+    wdHidup = false;
+    clearInterval(wdTimer);
+  };
+
+  // v1.0.80: seluruh kerja berat dibungkus balapan melawan watchdog mandiri —
+  // bila salah satu await menggantung total, wdTolak menang dan bagian tetap
+  // selesai (gagal bersih) walau kode di dalamnya masih tertahan.
+  const kerjaBerat = (async (): Promise<TurboSegmentResult> => {
   const { info, file } = await loadMp4(asset);
   const vtr = info.tracks.find((t) => t.kind === "video" && t.videoMux);
   if (!vtr) throw new Error("Track video MP4 tidak ditemukan");
@@ -517,8 +573,17 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
       bitrate: opts.bitrate,
       framerate: fps,
       // v1.0.77: GPU dulu bila tersedia — render lebih cepat (fallback otomatis ke software)
-      hardwareAcceleration: "prefer-hardware",
+      // v1.0.80: bila GPU macet (watchdog menembak) → dicoba ulang tanpa GPU
+      hardwareAcceleration: opts.softGpu ? "no-preference" : "prefer-hardware",
       ...(support.videoMuxCodec === "avc" ? { avc: { format: "avc" as const } } : {}),
+    });
+    // v1.0.80: daftarkan penutup paksa enkoder utk watchdog mandiri
+    bunuh.push(() => {
+      try {
+        if (encoder.state !== "closed") encoder.close(); // encode/flush yang menggantung langsung gagal
+      } catch {
+        /* sudah tertutup */
+      }
     });
 
     // rentang sumber yang perlu didekode — TANPA modulo: di titik akhir klip
@@ -529,7 +594,19 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
     const srcStart = srcTimeOf(clip, Math.max(clip.start, opts.shift));
     const srcEnd = clip.inPoint + clamp(Math.max(0, tEnd - clip.start) * clip.speed, 0, segLen);
 
-    const gen = decodeVideoRange(file, vtr, srcStart, srcEnd, guard);
+    // v1.0.80: killRef = handle paksa-tutup dekoder utk watchdog mandiri;
+    // softGpu = decode software (dipakai saat GPU macet — coba ulang tanpa GPU)
+    const killRef: { kill?: () => void } = {};
+    bunuh.push(() => killRef.kill?.());
+    const gen = decodeVideoRange(
+      file,
+      vtr,
+      srcStart,
+      srcEnd,
+      guard,
+      opts.softGpu ? "no-preference" : "prefer-hardware",
+      killRef,
+    );
     const buf: TurboFrame[] = [];
     let streamDone = false;
     let pullErr: unknown = null; // error decoder ditampung, dilempar serempak di loop render
@@ -683,5 +760,12 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
       await purgePartialFile(opts.directSave!.dir, opts.directSave!.name + ".mp4");
     }
     throw e;
+  }
+  })();
+  kerjaBerat.catch(() => undefined); // watchdog menang balapan → kerja lama berakhir senyap
+  try {
+    return await Promise.race([kerjaBerat, wdTolak]);
+  } finally {
+    wdSelesai(); // matikan timer — sukses maupun gagal jalur biasa
   }
 }

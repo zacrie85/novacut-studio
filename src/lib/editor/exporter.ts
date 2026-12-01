@@ -1593,6 +1593,8 @@ export async function runBatchExport(assetIds: string[]) {
       tlSubs: SubSegment[];
       turbo: boolean;
       audioCopy: boolean;
+      /** v1.0.80: GPU dimatikan utk film ini (watchdog menembak = driver curiga) */
+      softGpu: boolean;
     };
     const prepped = new Map<number, PrepResult>();
     /** bagian yang sudah tuntas per film (termasuk yang dilewati resume) */
@@ -1747,7 +1749,7 @@ export async function runBatchExport(assetIds: string[]) {
       // Batas ukuran preset cepat tetap dijaga lewat reservasi bitrate audio di
       // rumus bitrate (320 kbps utk salinan, 192 kbps bila terpaksa re-encode).
       const audioCopy = turbo ? copyOk : false;
-      prepped.set(vi, { clip, tracks, ranges, audio, tlSubs, turbo, audioCopy });
+      prepped.set(vi, { clip, tracks, ranges, audio, tlSubs, turbo, audioCopy, softGpu: false });
       if (turbo) {
         useEditor.getState().patchExportState({
           label: `${job.title} — mesin TURBO aktif (WebCodecs murni${audioCopy ? ", audio asli disalin" : ", audio di-encode ulang"})`,
@@ -1885,6 +1887,8 @@ export async function runBatchExport(assetIds: string[]) {
               // keputusan copy vs re-encode audio sudah dibuat di prepFilm
               // (cek dukungan encoder AAC platform) — ikuti saja di sini
               audioCopy: pr.audioCopy,
+              // v1.0.80: bila GPU film ini dimatikan watchdog, lanjutkan software
+              ...(pr.softGpu ? { softGpu: true } : {}),
               ...(directSave ? { directSave } : {}),
               audioCache: pr.audio,
               onProgress,
@@ -1901,9 +1905,45 @@ export async function runBatchExport(assetIds: string[]) {
             // dengan mesin kilat lama seperti biasa. "Render macet" (watchdog)
             // ikut dicoba dgn mesin kilat — jalur decode-nya berbeda.
             if (e instanceof Error && e.message.includes("Audio sumber gagal")) throw e;
-            // Turbo gagal untuk bagian ini — mesin kilat lama mengerjakan bagian ini
-            console.warn(`Turbo gagal (${partTxt}) — pakai mesin kilat lama:`, e);
-            res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });
+            // v1.0.80: "MACET" (watchdog, termasuk watchdog mandiri) → GPU curiga
+            // bermasalah (driver). Dulu langsung jatuh ke mesin kilat yang
+            // real-time (JAUH lebih lambat); kini mesin Turbo dicoba ulang
+            // SEKALI dengan GPU MATI (decode+encode software) — kecepatan
+            // hampir sama — dan sisa bagian film ini langsung software juga.
+            // Bila software pun macet → mesin kilat utk bagian & sisa film.
+            const macet = e instanceof Error && e.message.includes("macet");
+            if (macet && !pr.softGpu) {
+              console.warn(`Turbo macet (${partTxt}) — GPU dimatikan untuk film ini, coba ulang dengan software:`, e);
+              pr.softGpu = true;
+              try {
+                res = await exportSegmentTurbo({
+                  rs,
+                  clip: vclipProj!,
+                  asset: job.asset,
+                  start: r.start,
+                  end: r.end,
+                  shift,
+                  bitrate,
+                  audioCopy: pr.audioCopy,
+                  softGpu: true,
+                  ...(directSave ? { directSave } : {}),
+                  audioCache: pr.audio,
+                  onProgress,
+                  signal: sig,
+                });
+              } catch (e2) {
+                if (sig.aborted || (e2 instanceof Error && e2.message.includes("Dibatalkan"))) throw e2;
+                if (e2 instanceof Error && e2.message.includes("Audio sumber gagal")) throw e2;
+                if (e2 instanceof Error && e2.message.includes("macet")) pr.turbo = false; // software pun macet — sisa film pakai mesin kilat
+                console.warn(`Turbo software juga gagal (${partTxt}) — pakai mesin kilat lama:`, e2);
+                res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });
+              }
+            } else {
+              if (macet) pr.turbo = false; // software pun macet — sisa film pakai mesin kilat
+              // Turbo gagal untuk bagian ini — mesin kilat lama mengerjakan bagian ini
+              console.warn(`Turbo gagal (${partTxt}) — pakai mesin kilat lama:`, e);
+              res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });
+            }
           }
         } else {
           res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });

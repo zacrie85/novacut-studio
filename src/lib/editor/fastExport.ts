@@ -750,6 +750,42 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
 
   opts.onStage?.("Menyiapkan mesin render kilat...");
 
+  // v1.0.80: WATCHDOG MANDIRI — sama dgn mesin Turbo: watchdog lama hanya hidup
+  // bila loop render berjalan (cek() antar frame); bila SATU await menggantung
+  // total (pump.waitFor menunggu decode elemen video yang macet, enkoder GPU
+  // macet, baca berkas macet), cek() tidak pernah tereksekusi → bagian diam
+  // SELAMANYA (keluhan pengguna v1.0.79: bagian 1-3 beku 10 menit lebih).
+  // Timer INDEPENDEN: 10 menit tanpa kemajuan → enkoder ditutup paksa & bagian
+  // DILEMPAR via Promise.race → dicatat gagal / dicoba ulang, batch jalan lagi.
+  const bunuh: Array<() => void> = []; // penutup paksa sumber daya (enkoder)
+  let wdLepas: ((e: Error) => void) | null = null;
+  const wdTolak = new Promise<never>((_, rej) => {
+    wdLepas = rej;
+  });
+  let wdHidup = true;
+  const wdTimer = setInterval(() => {
+    if (!wdHidup || opts.signal?.aborted) return;
+    if (performance.now() - lastBeat <= STALL_MS) return;
+    wdHidup = false;
+    clearInterval(wdTimer);
+    console.warn("WATCHDOG MANDIRI (kilat): tanpa kemajuan lama — enkoder ditutup paksa, bagian dilempar");
+    for (const k of bunuh) {
+      try {
+        k();
+      } catch {
+        /* abaikan */
+      }
+    }
+    wdLepas?.(new Error(`Render macet lebih ${Math.round(STALL_MS / 60000)} menit tanpa kemajuan — bagian dihentikan otomatis (watchdog mandiri)`));
+  }, 15_000);
+  const wdSelesai = () => {
+    if (!wdHidup) return;
+    wdHidup = false;
+    clearInterval(wdTimer);
+  };
+
+  // v1.0.80: seluruh kerja berat dibungkus balapan melawan watchdog mandiri
+  const kerjaBerat = (async (): Promise<FastExportResult> => {
   // ==== v1.0.14: tulis LANGSUNG ke disk (desktop) — file ratusan MB tak menumpuk di RAM ====
   let writer: DiskFileWriter | null = null;
   if (opts.directSave) {
@@ -853,6 +889,14 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
       // v1.0.77: GPU dulu bila tersedia — render lebih cepat (fallback otomatis ke software)
       hardwareAcceleration: "prefer-hardware",
       ...(support.videoMuxCodec === "avc" ? { avc: { format: "avc" as const } } : {}),
+    });
+    // v1.0.80: daftarkan penutup paksa enkoder utk watchdog mandiri
+    bunuh.push(() => {
+      try {
+        if (encoder.state !== "closed") encoder.close(); // encode/flush yang menggantung langsung gagal
+      } catch {
+        /* sudah tertutup */
+      }
     });
 
     // posisikan elemen & mulai pompa
@@ -972,6 +1016,13 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
       await purgePartialFile(opts.directSave!.dir, opts.directSave!.name + support.ext);
     }
     throw e;
+  }
+  })();
+  kerjaBerat.catch(() => undefined); // watchdog menang balapan → kerja lama berakhir senyap
+  try {
+    return await Promise.race([kerjaBerat, wdTolak]);
+  } finally {
+    wdSelesai(); // matikan timer — sukses maupun gagal jalur biasa
   }
 }
 
