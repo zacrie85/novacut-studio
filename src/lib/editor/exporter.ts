@@ -1422,23 +1422,44 @@ export async function runBatchExport(assetIds: string[]) {
     }
     useEditor.getState().patchExportState({ label: `${jobs.length} video siap — mulai merender...` });
 
+    /** v1.0.81: pemantau kemajuan PREP per film — prep yang macet total (poster/
+     * subtitle/decode audio menggantung) TIDAK BOLEH membekukan seluruh batch.
+     * Dulu: satu prep macet → batch diam SELAMANYA tanpa angka bergerak. */
+    const prepKemajuan = new Map<string, number>(); // jid → epoch ms kemajuan terakhir
+    const prepBatal = new Set<string>(); // film yang dihentikan watchdog prep
+    const kemajuanPrep = (jid: string) => prepKemajuan.set(jid, Date.now());
+
     /** v1.0.77: TUNGGU POSTER MIVO — permintaan pengguna: saat token Mivo habis,
      * dulu poster AI gagal → aplikasi LANGSUNG memakai poster lokal & lanjut
      * export (cover bukan hasil Mivo). Kini bila penyedia Mivo aktif & gaya
      * poster dipakai, poster WAJIB hasil AI (aiMade): Mivo gagal → TUNGGU dan
-     * coba lagi tiap 60 dtk sampai poster siap (maks 6 jam), lalu lanjut render.
+     * coba lagi tiap 60 dtk, lalu lanjut render.
+     * v1.0.81: batas tunggu 6 JAM → 15 MENIT — keluhan pengguna: "proses render
+     * tidak mau berjalan, diam terus" — dulu token Mivo habis = prep menunggu
+     * poster sampai 6 JAM sambil menahan SELURUH antrean (prep Mivo serial,
+     * bagian film belum diantrekan) → batch tampak mati total tanpa angka
+     * bergerak. Kini maksimal 15 menit dgn status sisa menit, lalu LANJUT dgn
+     * poster lokal — batch pasti jalan; poster AI bisa diulang belakangan.
      * Tombol Stop membatalkan penantian. */
     const tungguPosterAI = async (job: BatchJob, jid: string): Promise<string | undefined> => {
       const t0 = Date.now();
-      const BATAS_MS = 6 * 3600_000;
+      const BATAS_MS = 15 * 60_000; // v1.0.81: 6 jam → 15 menit
       for (;;) {
-        if (batchCtl.stopReq) throw new Error("Dihentikan pengguna");
+        if (batchCtl.stopReq || prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)");
+        kemajuanPrep(jid);
         const id = await ensureCoverAsset(job.asset, true);
         const as = id ? useEditor.getState().assets.find((a) => a.id === id) : undefined;
         if (id && as?.aiMade) return id;
-        if (Date.now() - t0 > BATAS_MS) return id; // serah ke fallback lokal lama
+        const lewat = Date.now() - t0;
+        if (lewat > BATAS_MS) {
+          markJob(jid, { label: "Poster Mivo tidak siap 15 mnt — lanjut dgn poster lokal" });
+          useEditor.getState().patchExportState({ label: `${job.title} — poster Mivo tidak siap 15 mnt, lanjut dgn poster lokal...` });
+          return id; // v1.0.81: serah ke fallback lokal — batch LANJUT, bukan diam berjam-jam
+        }
+        const sisaMenit = Math.max(1, Math.ceil((BATAS_MS - lewat) / 60_000));
         const err = (kesalahanPosterAI() || "poster AI gagal").slice(0, 70);
-        markJob(jid, { label: `Mivo belum siap (${err}) — menunggu poster, coba lagi 60 dtk...` });
+        markJob(jid, { label: `Mivo belum siap (${err}) — tunggu poster (sisa ~${sisaMenit} mnt), coba lagi 60 dtk...` });
+        useEditor.getState().patchExportState({ label: `${job.title} — menunggu poster Mivo (sisa ~${sisaMenit} mnt): ${err}` });
         for (let s = 0; s < 60 && !batchCtl.stopReq; s++) await sleep(1000);
       }
     };
@@ -1447,16 +1468,20 @@ export async function runBatchExport(assetIds: string[]) {
      * giliran render masing-masing video, dengan status jelas di barisnya */
     const prepJob = async (job: BatchJob, jid: string) => {
       if (job.prepped) return;
+      if (prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)");
       if (pl.showTitleScreen) {
         if (useEditor.getState().cover.mode === "manual") {
           markJob(jid, { label: "Menyiapkan cover..." });
+          kemajuanPrep(jid);
           job.coverAssetId = await ensureSharedCover(job.asset);
         } else if (useEditor.getState().cover.bgStyle === "adegan" && useEditor.getState().cover.bgScope === "beda") {
           markJob(jid, { label: "Menganalisis adegan (AI)..." });
+          kemajuanPrep(jid);
           job.frameTimes = await pickFrameTimes(job.asset);
         }
         if (!job.frameTimes && !job.coverAssetId) {
           markJob(jid, { label: "Menyiapkan cover..." });
+          kemajuanPrep(jid);
           // v1.0.77: penyedia Mivo + gaya poster AI → tunggu poster beneran jadi
           // (token habis = TUNGGU, bukan langsung fallback poster lokal)
           if (mivoUrut && useEditor.getState().cover.bgStyle === "poster") {
@@ -1466,6 +1491,7 @@ export async function runBatchExport(assetIds: string[]) {
           }
         }
       }
+      if (prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)");
       // v1.0.30: subtitle MANUAL dari file (.srt/.vtt — menu Teks) — prioritas
       // di atas subtitle AI; AI hanya jalan bila tidak ada cue manual
       if (pl.subFileOn && pl.subCues?.length && !job.subs.length) {
@@ -1476,14 +1502,24 @@ export async function runBatchExport(assetIds: string[]) {
         await (subChain = subChain.then(async () => {
           if (job.subs.length) return;
           try {
-            job.subs = await transcribeAsset(job.asset.url, pl.subLevel || "ringan", (p) => {
-              markJob(jid, { label: p.label || "Subtitle AI..." });
-            });
+            // v1.0.81: transkripsi dibatasi 10 menit — rantai subtitle (berurutan
+            // antar film) tidak boleh menggantung selamanya: satu transkripsi
+            // macet = prep SEMUA film berikutnya ikut tertahan → batch diam total
+            job.subs = await Promise.race([
+              transcribeAsset(job.asset.url, pl.subLevel || "ringan", (p) => {
+                markJob(jid, { label: p.label || "Subtitle AI..." });
+                kemajuanPrep(jid);
+              }),
+              new Promise<never>((_, rej) =>
+                setTimeout(() => rej(new Error("Transkripsi macet lebih 10 menit — dilewati")), 10 * 60_000),
+              ),
+            ]);
           } catch (e) {
             console.warn("Subtitle AI dilewati:", e);
           }
         }));
       }
+      kemajuanPrep(jid);
       job.prepped = true;
     };
 
@@ -1600,6 +1636,11 @@ export async function runBatchExport(assetIds: string[]) {
     /** bagian yang sudah tuntas per film (termasuk yang dilewati resume) */
     const segDone = new Map<number, Set<number>>();
     const failedSegs = new Map<number, number>();
+    /** v1.0.81: penghitung "macet" per film (watchdog mandiri menembak) —
+     * macet berulang = file sumber/mesin bermasalah terus-menerus: sisa bagian
+     * film ini dibuang cepat agar batch lanjut ke film berikutnya (dulu: tiap
+     * bagian macet 10-30 menit satu per satu = batch tampak mati berjam-jam) */
+    const macetFilm = new Map<number, number>();
     /** v1.0.77: bagian yang DILEWATI manual (tombol Next/Stop) per film */
     const skippedSegs = new Map<number, number>();
     const segQueue: { vi: number; i: number }[] = [];
@@ -1664,6 +1705,7 @@ export async function runBatchExport(assetIds: string[]) {
     const prepFilm = async (job: BatchJob, vi: number): Promise<void> => {
       const jid = job.origId;
       markJob(jid, { status: "jalan", progress: 0, label: "Menyiapkan..." });
+      kemajuanPrep(jid); // v1.0.81: mulai hitung kemajuan prep (watchdog)
       // v1.0.66: JEDA ANTAR VIDEO saat penyedia Mivo — video N+1 tak langsung
       // menindak video N (permintaan pengguna: "dari video pertama ke video kedua
       // di beri jeda dulu agar video ke dua bisa ada waktu untuk memproses
@@ -1672,6 +1714,7 @@ export async function runBatchExport(assetIds: string[]) {
         markJob(jid, { label: "Jeda 3 dtk — memberi waktu poster Mivo video sebelumnya..." });
         await new Promise((r) => setTimeout(r, 3000));
       }
+      if (prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)");
       const direct = s.exportDir && isDesktopFS() ? { dir: s.exportDir } : null;
       const { clip, tracks } = buildBatchClip(job);
       let ranges = rangesFor(clip);
@@ -1683,12 +1726,14 @@ export async function runBatchExport(assetIds: string[]) {
       if (direct && pl.skipExisting !== false && fast) {
         const ext = fast.ext;
         markJob(jid, { label: "Memeriksa file yang sudah ada..." });
+        kemajuanPrep(jid);
         const have: { i: number; size: number; path?: string }[] = [];
         for (let i = 0; i < ranges.length; i++) {
           const nm = `${slugify(job.title)}-${slugify(partLabel(pl.labelStyle, i + 1, ranges.length, true))}${ext}`;
           const sz = await fileSizeInDir(direct.dir, nm);
           if (sz >= 1024) have.push({ i, size: sz, path: `${direct.dir}/${nm}` });
         }
+        kemajuanPrep(jid);
         const addResult = (h: { i: number; size: number; path?: string }) => {
           useEditor.getState().addExportResult({
             id: uid("exp"),
@@ -1717,14 +1762,18 @@ export async function runBatchExport(assetIds: string[]) {
         }
       }
       await prepJob(job, jid);
+      if (prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)");
+      kemajuanPrep(jid);
       // v1.0.14: cache audio MILIK film ini — SEMUA bagian split memakai ulang
       const audio = new AudioDecodeCache(new OfflineAudioContext(1, 1, 48000));
       job.audio = audio;
       // ===== v1.0.16: SMART SPLIT — geser tiap batas ke jeda sunyi audio =====
       if (pl.smartSplit && ranges.length > 1) {
         markJob(jid, { label: "Mencari jeda sunyi (audio)..." });
+        kemajuanPrep(jid);
         try {
           const asrc = await audio.get(job.asset.id, job.asset.url);
+          kemajuanPrep(jid);
           const sr = asrc.sampleRate || 48000;
           if (asrc.mono && asrc.mono.length > sr) {
             // v1.0.25: srcOffset = inPoint (mulai potong) — cari jeda sunyi pada
@@ -1735,9 +1784,11 @@ export async function runBatchExport(assetIds: string[]) {
           /* analisis gagal — pakai pembagian rata biasa */
         }
       }
+      if (prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)");
       const tlSubs = mapSubsToTimeline(job.subs, [clip]);
       // ===== keputusan mesin: sekali per film, bukan per bagian =====
       const chk = await turboEligible(job.asset);
+      kemajuanPrep(jid);
       const turbo = !!chk.ok && clip.loopCount === 1;
       const copyOk = audioCopyAllowed({ clips: [clip], tracks, assets: [job.asset], project: { width: targetDims.width, height: targetDims.height } }, clip, job.asset);
       // v1.0.29 FIX SUARA "cepat": SEMUA preset (termasuk cepat) memakai salinan
@@ -1750,6 +1801,7 @@ export async function runBatchExport(assetIds: string[]) {
       // rumus bitrate (320 kbps utk salinan, 192 kbps bila terpaksa re-encode).
       const audioCopy = turbo ? copyOk : false;
       prepped.set(vi, { clip, tracks, ranges, audio, tlSubs, turbo, audioCopy, softGpu: false });
+      if (prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)"); // v1.0.81: batal sebelum antre — pump sudah menandai film gagal
       if (turbo) {
         useEditor.getState().patchExportState({
           label: `${job.title} — mesin TURBO aktif (WebCodecs murni${audioCopy ? ", audio asli disalin" : ", audio di-encode ulang"})`,
@@ -1761,6 +1813,7 @@ export async function runBatchExport(assetIds: string[]) {
       for (let i = 0; i < ranges.length; i++) {
         if (!done.has(i)) segQueue.push({ vi, i });
       }
+      kemajuanPrep(jid);
     };
 
     /** Render SATU bagian — unit kerja antrean global. Mesin Turbo dulu;
@@ -1914,7 +1967,11 @@ export async function runBatchExport(assetIds: string[]) {
             const macet = e instanceof Error && e.message.includes("macet");
             if (macet && !pr.softGpu) {
               console.warn(`Turbo macet (${partTxt}) — GPU dimatikan untuk film ini, coba ulang dengan software:`, e);
+              macetFilm.set(vi, (macetFilm.get(vi) || 0) + 1); // v1.0.81
               pr.softGpu = true;
+              // v1.0.81: status JELAS di bar kemajuan — pengguna tidak lagi melihat
+              // angka diam tanpa tahu apa yang terjadi
+              useEditor.getState().patchExportState({ label: `${job.title} ${partTxt} — GPU macet, mencoba ulang TANPA GPU (software)...` });
               try {
                 res = await exportSegmentTurbo({
                   rs,
@@ -1934,12 +1991,20 @@ export async function runBatchExport(assetIds: string[]) {
               } catch (e2) {
                 if (sig.aborted || (e2 instanceof Error && e2.message.includes("Dibatalkan"))) throw e2;
                 if (e2 instanceof Error && e2.message.includes("Audio sumber gagal")) throw e2;
-                if (e2 instanceof Error && e2.message.includes("macet")) pr.turbo = false; // software pun macet — sisa film pakai mesin kilat
+                if (e2 instanceof Error && e2.message.includes("macet")) {
+                  pr.turbo = false; // software pun macet — sisa film pakai mesin kilat
+                  macetFilm.set(vi, (macetFilm.get(vi) || 0) + 1); // v1.0.81
+                }
+                // v1.0.81: status jelas — mesin kilat dicoba utk bagian ini
+                useEditor.getState().patchExportState({ label: `${job.title} ${partTxt} — software juga gagal, mencoba mesin kilat...` });
                 console.warn(`Turbo software juga gagal (${partTxt}) — pakai mesin kilat lama:`, e2);
                 res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });
               }
             } else {
-              if (macet) pr.turbo = false; // software pun macet — sisa film pakai mesin kilat
+              if (macet) {
+                pr.turbo = false; // software pun macet — sisa film pakai mesin kilat
+                macetFilm.set(vi, (macetFilm.get(vi) || 0) + 1); // v1.0.81
+              }
               // Turbo gagal untuk bagian ini — mesin kilat lama mengerjakan bagian ini
               console.warn(`Turbo gagal (${partTxt}) — pakai mesin kilat lama:`, e);
               res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });
@@ -1963,6 +2028,34 @@ export async function runBatchExport(assetIds: string[]) {
           failedSegs.set(vi, (failedSegs.get(vi) || 0) + 1);
           const m = e instanceof Error ? e.message : "error";
           markJob(jid, { label: `${partTxt} gagal ✗ (${m})` });
+          // v1.0.81: MACET BERULANG (penghitung film ≥3 — GPU+software+kilat):
+          // file sumber/mesin macet terus-menerus — sisa bagian film ini dibuang
+          // cepat; dulu tiap bagian macet 10-30 mnt satu per satu = batch tampak
+          // mati berjam-jam. Kini batch langsung lanjut ke film berikutnya.
+          if (m.includes("macet")) {
+            macetFilm.set(vi, (macetFilm.get(vi) || 0) + 1);
+            if ((macetFilm.get(vi) || 0) >= 3) {
+              let buang = 0;
+              for (let k = segQueue.length - 1; k >= 0; k--) {
+                if (segQueue[k].vi === vi) {
+                  segQueue.splice(k, 1);
+                  buang++;
+                }
+              }
+              const totalS = prepped.get(vi)?.ranges.length ?? Math.max(1, jobParts[vi] || 1);
+              const dS = segDone.get(vi) ?? new Set<number>();
+              for (let i = 0; i < totalS; i++) {
+                if (!dS.has(i)) {
+                  dS.add(i);
+                  failedSegs.set(vi, (failedSegs.get(vi) || 0) + 1);
+                }
+              }
+              segDone.set(vi, dS);
+              markJob(jid, { label: `Mesin macet berulang — sisa ${buang} bagian dilewati, lanjut film berikutnya` });
+              useEditor.getState().patchExportState({ label: `${job.title} — mesin macet berulang, sisa bagian dilewati (lanjut film berikutnya)...` });
+              finishFilmIfDone(vi, totalS); // pompa otomatis lanjut lewat finally renderSegment
+            }
+          }
         }
         markSegDone(vi, i, total); // tetap dihitung tuntas agar film bisa tamat
       } finally {
@@ -2086,6 +2179,36 @@ export async function runBatchExport(assetIds: string[]) {
       };
       batchCtl.skipCurrent = lewatiFilmAktif;
       batchCtl.stop = stopSemua;
+      // ===== v1.0.81: WATCHDOG PERSIAPAN — prep film dibalapan dgn timer mandiri:
+      // bila 15 menit TANPA kemajuan apa pun (poster/subtitle/decode audio
+      // menggantung), persiapan DIHENTIKAN: film ditandai gagal jelas & batch
+      // langsung lanjut ke film berikutnya. Dulu satu prep macet = seluruh batch
+      // diam selamanya tanpa angka bergerak (keluhan pengguna v1.0.80: "proses
+      // render tidak mau berjalan, diam terus").
+      const PREP_STALL_MS = 15 * 60_000;
+      const prepDgnWatchdog = (job: BatchJob, vi: number): Promise<void> => {
+        kemajuanPrep(job.origId);
+        let lepas: ((e: Error) => void) | null = null;
+        const tolak = new Promise<never>((_, rej) => {
+          lepas = rej;
+        });
+        const timer = setInterval(() => {
+          if (stopReq || batchCtl.stopReq) return;
+          const t = prepKemajuan.get(job.origId) ?? 0;
+          if (Date.now() - t <= PREP_STALL_MS) return;
+          clearInterval(timer);
+          prepBatal.add(job.origId);
+          console.warn(`WATCHDOG PERSIAPAN: ${job.title} tanpa kemajuan 15 menit — prep dihentikan, lanjut film berikutnya`);
+          lepas?.(new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)"));
+        }, 15_000);
+        return Promise.race([
+          prepFilm(job, vi).catch((e) => {
+            if (prepBatal.has(job.origId)) return; // sudah dihentikan watchdog — jangan timpa label
+            throw e;
+          }),
+          tolak,
+        ]).finally(() => clearInterval(timer));
+      };
       await new Promise<void>((resolve) => {
         let settled = false;
         // v1.0.78: pompa ditendang tiap 30 dtk JUGA — batas waktu per video harus
@@ -2122,17 +2245,21 @@ export async function runBatchExport(assetIds: string[]) {
             prepAktif.add(vi);
             filmActive.add(vi);
             filmMulai[vi] = Date.now(); // v1.0.78: catat mulai — dasar batas waktu per video
-            void prepFilm(jobs[vi], vi)
+            void prepDgnWatchdog(jobs[vi], vi)
               .catch((e) => {
                 console.error("Persiapan film gagal:", jobs[vi].title, e);
                 const batal = e instanceof Error && (e.message.includes("Dibatalkan") || e.message.includes("Dihentikan pengguna"));
+                const macetPrep = e instanceof Error && e.message.includes("watchdog persiapan");
                 if (batal) skippedSegs.set(vi, (skippedSegs.get(vi) || 0) + 1);
                 else failedSegs.set(vi, (failedSegs.get(vi) || 0) + 1);
                 const total = Math.max(1, jobParts[vi] || 1);
                 const done = segDone.get(vi) ?? new Set<number>();
                 for (let i = 0; i < total; i++) done.add(i);
                 segDone.set(vi, done);
-                markJob(jobs[vi].origId, { label: batal ? "Dihentikan pengguna" : `Gagal: ${e instanceof Error ? e.message : "error"}` });
+                // v1.0.81: label jelas utk prep yang dibekukan watchdog — batch
+                // terlihat LANJUT, bukan diam tanpa penjelasan
+                markJob(jobs[vi].origId, { label: macetPrep ? "Menyiapkan macet — dilewati (watchdog persiapan)" : batal ? "Dihentikan pengguna" : `Gagal: ${e instanceof Error ? e.message : "error"}` });
+                if (macetPrep) useEditor.getState().patchExportState({ label: `${jobs[vi].title} — persiapan macet 15 mnt, dilewati (lanjut film berikutnya)...` });
                 finishFilmIfDone(vi, total);
               })
               .finally(() => {

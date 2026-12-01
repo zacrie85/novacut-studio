@@ -48,9 +48,9 @@ harus(
   "bagian yang macet dicoba ULANG dgn mesin Turbo software (bukan langsung kilat yang lambat)"
 );
 harus(
-  exporter.includes("if (e2 instanceof Error && e2.message.includes(\"macet\")) pr.turbo = false;") &&
-    exporter.includes("if (macet) pr.turbo = false;"),
-  "software pun macet → sisa film pakai mesin kilat (tidak macet 10 menit per bagian)"
+  (exporter.match(/pr\.turbo = false; \/\/ software pun macet/g) || []).length >= 2 &&
+    exporter.includes("const macetFilm"),
+  "software pun macet → sisa film pakai mesin kilat (v1.0.81: + penghitung macet per film)"
 );
 harus(exporter.includes("...(pr.softGpu ? { softGpu: true } : {})"), "bagian berikutnya film yang sama langsung software tanpa macet lagi");
 harus(exporter.includes("prepped.set(vi, { clip, tracks, ranges, audio, tlSubs, turbo, audioCopy, softGpu: false })"), "softGpu diinisialisasi false per film");

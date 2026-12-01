@@ -178,7 +178,7 @@ const fast = fs.readFileSync("src/lib/editor/fastExport.ts", "utf8");
 harus(turbo.includes("const STALL_MS = 10 * 60 * 1000;") && fast.includes("export const STALL_MS = 10 * 60 * 1000;"), "WATCHDOG 10 MENIT di dua mesin — render macet tidak menggantung 1 jam lagi");
 harus(turbo.includes('hardwareAcceleration: opts.softGpu ? "no-preference" : "prefer-hardware"') && fast.includes("hardwareAcceleration: \"prefer-hardware\""), "encoder GPU dulu (prefer-hardware) — v1.0.80: Turbo bisa jatuh ke software saat GPU macet");
 harus(turbo.includes("purgePartialFile(opts.directSave!.dir") && fast.includes("purgePartialFile(opts.directSave!.dir"), "file parsial hasil abort DIKOSONGKAN — resume tidak mengira file rusak sbg sudah ada");
-harus(exp.includes("const tungguPosterAI") && exp.includes("menunggu poster, coba lagi 60 dtk"), "TOKEN HABIS: tunggu poster Mivo + coba ulang 60 dtk (tidak langsung fallback poster lokal)");
+harus(exp.includes("const tungguPosterAI") && exp.includes("tunggu poster (sisa ~${sisaMenit} mnt), coba lagi 60 dtk") && exp.includes("const BATAS_MS = 15 * 60_000;"), "TOKEN HABIS: tunggu poster Mivo maks 15 mnt dgn status sisa menit, lalu fallback lokal (v1.0.81: bukan 6 jam)");
 harus(exp.includes("Mivo belum siap"), "status menunggu poster terlihat di baris video");
 const types = fs.readFileSync("src/lib/editor/types.ts", "utf8");
 harus(types.includes("gateSisa?: number;"), "tipe PlaylistExportConfig punya gateSisa");
