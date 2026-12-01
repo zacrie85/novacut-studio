@@ -433,6 +433,13 @@ export async function renderMusicTrack(def: MusicDef): Promise<AudioBuffer> {
 
 const bufferCache = new Map<string, AudioBuffer>();
 
+/** v1.0.78: buang SEMUA buffer musik ter-render (tombol Bersihkan Cache) */
+export function bersihkanCacheMusik(): number {
+  const n = bufferCache.size;
+  bufferCache.clear();
+  return n;
+}
+
 export async function getMusicBuffer(def: MusicDef): Promise<AudioBuffer> {
   const cached = bufferCache.get(def.id);
   if (cached) return cached;

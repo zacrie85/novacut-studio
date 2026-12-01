@@ -16,6 +16,14 @@ const imgCache = new Map<string, HTMLImageElement>();
 /** cache kanvas hasil tint per kunci "sumber|warna|kekuatan" */
 const tintCache = new Map<string, HTMLCanvasElement>();
 
+/** v1.0.78: buang cache gambar/kanvas watermark (tombol Bersihkan Cache) */
+export function bersihkanCacheWatermark(): number {
+  const n = imgCache.size + tintCache.size;
+  imgCache.clear();
+  tintCache.clear();
+  return n;
+}
+
 /** Decode gambar watermark (png/jpeg) — dipanggil sebelum export & saat setelan
  * berubah. Aman dipanggil berulang (cache). Resolve null bila gagal dibaca. */
 export async function ensureWatermark(src: string): Promise<HTMLImageElement | null> {

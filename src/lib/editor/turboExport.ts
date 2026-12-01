@@ -74,6 +74,14 @@ export function releaseTurboParse(url: string) {
   turboParse.delete(url);
 }
 
+/** v1.0.78: lepaskan SEMUA cache parse MP4 (tombol Bersihkan Cache) — kembalikan
+ * jumlah entri yang dibuang */
+export function bersihkanTurboParse(): number {
+  const n = turboParse.size;
+  turboParse.clear();
+  return n;
+}
+
 export interface TurboCheck {
   ok: boolean;
   reason?: string;
@@ -146,6 +154,8 @@ async function* decodeVideoRange(
     codec: tr.codec,
     description: tr.description as unknown as BufferSource,
     optimizeForLatency: false,
+    // v1.0.78: dekoder GPU dulu bila tersedia (decode lebih cepat)
+    hardwareAcceleration: "prefer-hardware",
   });
   const cleanup = () => {
     try {
@@ -159,7 +169,7 @@ async function* decodeVideoRange(
   try {
     let i = keyframeIndexAt(tr, startSrc);
     let eof = i >= samples.length;
-    const BATCH_BYTES = 2 * 1024 * 1024;
+    const BATCH_BYTES = 4 * 1024 * 1024; // v1.0.78: 2→4 MB (lebih sedikit baca file = decode lebih lancar)
     while (true) {
       guard?.cek();
       if (err) throw err;
@@ -386,7 +396,7 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
   const contentDur = Math.max(0.1, opts.end - opts.start);
   const totalDur = opts.shift + contentDur;
   const totalFrames = Math.max(1, Math.ceil(totalDur * fps));
-  const gopSize = fps * 2;
+  const gopSize = fps * 4; // v1.0.78: keyframe tiap 4 dtk (dulu 2) — encode lebih cepat & file lebih kecil, kualitas tetap
 
   const { info, file } = await loadMp4(asset);
   const vtr = info.tracks.find((t) => t.kind === "video" && t.videoMux);
@@ -437,43 +447,50 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
       });
     }
 
-    // ==== audio ====
-    if (useCopy && atr) {
-      onStage("Menyalin audio asli (stream-copy)...");
-      if (opts.shift > 0) {
-        // sunyi pembuka (periode cover) — bila platform tak punya encoder AAC,
-        // lewati saja: audio konten tetap tersalin mulai detik ke-shift
-        try {
-          await encodeSilence(muxer, opts.shift, guard);
-        } catch (e) {
-          // v1.0.77: abort/watchdog TIDAK boleh ditelan di sini — lempar ulang
-          if (e instanceof Error && (e.message.includes("Dibatalkan") || e.message.includes("macet"))) throw e;
-          console.warn("Sunyi cover gagal di-encode — dilewati:", e);
+    // ==== audio — v1.0.78: BERJALAN BERSAMAAN render video ====
+    // Dulu audio SELESAI DULU (decode PCM film panjang bisa beberapa menit) baru
+    // video mulai; kini audio dijadwalkan berbarengan dgn render video — muxer
+    // MP4 menampung kedua trek secara terpisah sehingga aman, dan hasilnya bagian
+    // film panjang tuntas lebih cepat (potensi hemat beberapa menit per film).
+    const kerjaAudio: Promise<void> = (async () => {
+      if (useCopy && atr) {
+        onStage("Menyalin audio asli (stream-copy)...");
+        if (opts.shift > 0) {
+          // sunyi pembuka (periode cover) — bila platform tak punya encoder AAC,
+          // lewati saja: audio konten tetap tersalin mulai detik ke-shift
+          try {
+            await encodeSilence(muxer, opts.shift, guard);
+          } catch (e) {
+            // v1.0.77: abort/watchdog TIDAK boleh ditelan di sini — lempar ulang
+            if (e instanceof Error && (e.message.includes("Dibatalkan") || e.message.includes("macet"))) throw e;
+            console.warn("Sunyi cover gagal di-encode — dilewati:", e);
+          }
         }
+        const srcStart = srcTimeOf(clip, clip.start);
+        // akhir rentang TANPA wrap modulo (lihat catatan di blok video di bawah)
+        const segLenA = (clip.duration * clip.speed) / Math.max(1, clip.loopCount);
+        const srcEnd = clip.inPoint + clamp(clip.duration * clip.speed, 0, segLenA);
+        await copyAudioRange(muxer, file, atr, srcStart, srcEnd, opts.shift, guard);
+      } else if (support.audioCodec && audioMux) {
+        onStage("Memproses audio...");
+        const cache = opts.audioCache ?? new AudioDecodeCache(new OfflineAudioContext(1, 1, 48000));
+        // v1.0.29: sumber punya trek audio (atr) & klip utama tidak dibisukan →
+        // audio HASIL wajib ada. Bila decode PCM audio gagal (film panjang —
+        // AudioDecodeCache menelan error), encodeAudioRange melempar error sehingga
+        // bagian jatuh ke mesin kilat / terlihat gagal — bukan video bisu yang
+        // tampak "sukses" (bug lupa-suara v1.0.27–v1.0.28).
+        const audioWajib = !!atr && clip.volume > 0 && !rs.tracks.find((t) => t.id === clip.trackId)?.muted;
+        await encodeAudioRange(
+          muxer,
+          support.audioCodec,
+          { start: 0, end: totalDur, rs, bitrate: opts.bitrate, ...(audioWajib ? { requireAudio: true } : {}) },
+          cache,
+          rs,
+          guard
+        );
       }
-      const srcStart = srcTimeOf(clip, clip.start);
-      // akhir rentang TANPA wrap modulo (lihat catatan di blok video di bawah)
-      const segLenA = (clip.duration * clip.speed) / Math.max(1, clip.loopCount);
-      const srcEnd = clip.inPoint + clamp(clip.duration * clip.speed, 0, segLenA);
-      await copyAudioRange(muxer, file, atr, srcStart, srcEnd, opts.shift, guard);
-    } else if (support.audioCodec && audioMux) {
-      onStage("Memproses audio...");
-      const cache = opts.audioCache ?? new AudioDecodeCache(new OfflineAudioContext(1, 1, 48000));
-      // v1.0.29: sumber punya trek audio (atr) & klip utama tidak dibisukan →
-      // audio HASIL wajib ada. Bila decode PCM audio gagal (film panjang —
-      // AudioDecodeCache menelan error), encodeAudioRange melempar error sehingga
-      // bagian jatuh ke mesin kilat / terlihat gagal — bukan video bisu yang
-      // tampak "sukses" (bug lupa-suara v1.0.27–v1.0.28).
-      const audioWajib = !!atr && clip.volume > 0 && !rs.tracks.find((t) => t.id === clip.trackId)?.muted;
-      await encodeAudioRange(
-        muxer,
-        support.audioCodec,
-        { start: 0, end: totalDur, rs, bitrate: opts.bitrate, ...(audioWajib ? { requireAudio: true } : {}) },
-        cache,
-        rs,
-        guard
-      );
-    }
+    })();
+    kerjaAudio.catch(() => undefined); // cegah unhandledrejection bila video gagal duluan — error tetap muncul saat di-await
 
     // ==== video: decode murni + compose + encode ====
     onStage("Merender video (mesin Turbo)...");
@@ -545,7 +562,7 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
         if (!got) break;
       }
     };
-    await fillBuf(4); // mulai decode sejak sekarang (keyframe + beberapa frame)
+    await fillBuf(8); // v1.0.78: mulai decode sejak sekarang, lebih dalam (keyframe + cadangan)
 
     let lastProgress = 0;
     const emit = (p: number) => {
@@ -603,7 +620,7 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
             frame = head.frame;
           }
           // isi ulang buffer di belakang (decode tetap berjalan mendahului)
-          if (buf.length < 6 && !streamDone) void pull();
+          if (buf.length < 10 && !streamDone) void pull();
         }
         work.videoFrames!.set(clip.assetId ?? clip.id, frame);
         engine.composeFrame(ctx, t, true, rs, work);
@@ -620,7 +637,7 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
           guard.cek(); // v1.0.77: enkoder macet tidak boleh menggantung selamanya
           await sleep(2);
         }
-        if (buf.length < 4 && !streamDone) await pull();
+        if (buf.length < 8 && !streamDone) await pull();
         emit((f + 1) / totalFrames);
       }
     } finally {
@@ -637,6 +654,7 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
     }
 
     onStage("Menyelesaikan berkas...");
+    await kerjaAudio; // v1.0.78: pastikan audio tuntas sebelum file ditutup
     await encoder.flush();
     encoder.close();
     muxer.finalize();

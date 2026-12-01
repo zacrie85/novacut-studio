@@ -3,7 +3,7 @@
 // NOVACUT Studio - Panel Export (timeline): Export Saja & Export & Split + hasil
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Download, FileDown, Film, FolderOpen, FolderSearch, Loader2, Scissors, Trash2, X } from "lucide-react";
+import { CheckCircle2, Download, FileDown, Film, FolderOpen, FolderSearch, Loader2, Scissors, Trash2, X, Brush } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
@@ -13,6 +13,7 @@ import { fmtSize, fmtTime, partLabel, slugify } from "@/lib/editor/constants";
 import { forgetExportDir, isDesktopFS, loadSavedExportDir, openInFolder, pickExportDir, rememberExportDir } from "@/lib/editor/fsBridge";
 import { totalDuration, useEditor } from "@/lib/editor/store";
 import { pickExportFormat, runExport, triggerDownload } from "@/lib/editor/exporter";
+import { MaintenanceButtons } from "./MaintenanceButtons";
 import { modelSizeLabel } from "@/lib/editor/subtitles";
 
 export function ExportPanel() {
@@ -335,6 +336,18 @@ export function ExportPanel() {
           <div className="text-[10px] text-gray-600">Nama file dari judul: {slugify(texts.title || "proyek")}</div>
         </section>
       )}
+
+      {/* v1.0.78: PERAWATAN APLIKASI — bersihkan cache & optimasi, diklik manual */}
+      <section className="rounded-xl border border-white/[0.07] bg-card p-2.5">
+        <div className="mb-1.5 flex items-center gap-1.5">
+          <Brush className="h-3.5 w-3.5 text-cyan-400" />
+          <span className="text-[11px] font-bold uppercase tracking-wider text-gray-300">Perawatan Aplikasi</span>
+        </div>
+        <p className="mb-2 text-[10px] leading-relaxed text-gray-500">
+          Bersihkan aplikasi dari sampah sisa pekerjaan (cache cover/analisis MP4/musik/subtitle/watermark, hasil export lama &amp; file sampah folder Mivo) — aman, hasil render di folder pilihanmu tidak disentuh.
+        </p>
+        <MaintenanceButtons />
+      </section>
 
       <div className="rounded-xl border border-white/[0.07] bg-card p-2.5 text-[11px] leading-relaxed text-gray-500">
         Format keluaran <span className="font-bold text-blue-400">{pickExportFormat().label}</span> — kompatibel untuk YouTube, TikTok, Instagram &amp; Reels.

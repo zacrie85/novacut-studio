@@ -6,7 +6,7 @@
 // Semua fitur tetap tersedia di Mode Pro (tombol kanan atas).
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Download, FolderOpen, FolderSearch, Image as ImageIcon, Loader2, Rocket, Scissors, SkipForward, Sparkles, Square, Upload, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Brush, CheckCircle2, Download, FolderOpen, FolderSearch, Image as ImageIcon, Loader2, Rocket, Scissors, SkipForward, Sparkles, Square, Upload, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,6 +17,7 @@ import { fmtEta, fmtSize, fmtTime, POSTER_TEMPLATES } from "@/lib/editor/constan
 import { bersihkanJudul, COVER_FRAMES, jalurPosterAI, alasanJalurPosterAI, kesalahanPosterAI, POSTER_PROMPT_DEFAULT, providerPosterMivo } from "@/lib/editor/covers";
 import AIKeyCard from "./AIKeyCard";
 import { ensureCoverAsset, regenAllCoverPrompts, regenCoverWithFrame, runBatchExport, triggerDownload, batchSkipCurrentVideo, batchStopRender } from "@/lib/editor/exporter";
+import { MaintenanceButtons } from "./panels/MaintenanceButtons";
 import type { CoverConfig, CoverFrameStyle } from "@/lib/editor/types";
 import { FramePicker } from "./FramePicker";
 import { importFiles } from "@/lib/editor/mediaImport";
@@ -738,6 +739,18 @@ export function SimpleMode() {
                     <Sparkles className="h-4 w-4" /> Mulai Batch Baru
                   </Button>
                 )}
+              </div>
+
+              {/* v1.0.78: PERAWATAN APLIKASI — bersihkan cache & optimasi, diklik manual */}
+              <div className="space-y-2 rounded-xl border border-white/[0.07] bg-card p-3.5">
+                <div className="flex items-center gap-1.5">
+                  <Brush className="h-3.5 w-3.5 text-cyan-400" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-300">Perawatan Aplikasi</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-gray-500">
+                  Bersihkan aplikasi dari segala sampah sisa pekerjaan — cache cover, analisis MP4, buffer musik, model subtitle di memori, watermark, hasil export lama &amp; file sampah folder Mivo. Aman: hasil render di folder pilihanmu tidak disentuh.
+                </p>
+                <MaintenanceButtons />
               </div>
               </div>
 

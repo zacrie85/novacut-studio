@@ -811,16 +811,22 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
       mime = "video/webm";
     }
 
-    // ==== audio dulu (cepat, seluruh rentang) ====
+    // ==== audio — v1.0.78: BERJALAN BERSAMAAN render video ====
     // v1.0.14: cache audio bisa dari PEMANGGIL — dipakai ulang antar bagian split
-    // film yang sama (tidak decode ulang berulang = jauh lebih hemat waktu & RAM)
+    // film yang sama (tidak decode ulang berulang = jauh lebih hemat waktu & RAM).
+    // Dulu audio SELESAI DULU baru video mulai; kini dijadwalkan bersamaan —
+    // muxer menampung kedua trek terpisah (aman) → bagian tuntas lebih cepat.
     const localCache = !opts.audioCache;
     const decodeCache = opts.audioCache ?? new AudioDecodeCache(new OfflineAudioContext(1, 1, 48000));
     bersihkanAudio = localCache ? () => decodeCache.dispose() : null; // v1.0.77
-    if (support.audioCodec) {
-      opts.onStage?.("Memproses audio...");
-      await encodeAudioRange(muxer, support.audioCodec, opts, decodeCache, rs, guard);
-    }
+    const kerjaAudio: Promise<void> = support.audioCodec
+      ? (async () => {
+          const codec = support.audioCodec as string; // kondisi ternary menjamin non-null
+          opts.onStage?.("Memproses audio...");
+          await encodeAudioRange(muxer, codec, opts, decodeCache, rs, guard);
+        })()
+      : Promise.resolve();
+    kerjaAudio.catch(() => undefined); // cegah unhandledrejection bila video gagal duluan — error tetap muncul saat di-await
 
     // ==== video: pompa decode + compose + encode ====
     opts.onStage?.("Merender video (mode kilat)...");
@@ -878,7 +884,7 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
     let pumps = await primeVideoAt(opts.start, rs, elementOverrides);
     bersihkanRender = releaseRenderEls; // v1.0.77: dibersihkan juga saat gagal/abort
 
-    const gopSize = fps * 2;
+    const gopSize = fps * 4; // v1.0.78: keyframe tiap 4 dtk (dulu 2) — encode lebih cepat & file lebih kecil, kualitas tetap
     // v1.0.14: progres dikirim maksimal ~4x/detik (dulu SETIAP frame = 30x/detik
     // per video × pembaruan store → badai render ulang UI → aplikasi hang)
     let lastProgress = 0;
@@ -924,6 +930,7 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
     await encoder.flush();
     encoder.close();
     releaseRenderEls();
+    await kerjaAudio; // v1.0.78: pastikan audio tuntas sebelum file ditutup
     if (localCache) decodeCache.dispose();
     muxer.finalize();
     // v1.0.14: bila menulis langsung ke disk, tutup file & kembalikan path

@@ -28,6 +28,15 @@ const LEVEL_MODEL: Record<SubLevel, string> = {
 /** cache pipeline per model agar tidak dimuat ulang tiap video */
 const pipelineCache = new Map<string, unknown>();
 
+/** v1.0.78: lepaskan SEMUA pipeline subtitle AI dari memori (tombol Bersihkan
+ * Cache / Optimasi) — model besar (~puluhan MB) dibebas-kan ke GC; berkas cache
+ * model di browser TIDAK dihapus (tidak perlu unduh ulang saat dipakai lagi). */
+export function bersihkanPipelineSub(): number {
+  const n = pipelineCache.size;
+  pipelineCache.clear();
+  return n;
+}
+
 let transformersMod: Promise<Record<string, unknown> | null> | null = null;
 
 /** muat modul transformers.js secara dinamis (tidak membebani bundle utama) */

@@ -266,6 +266,12 @@ export interface PlaylistExportConfig {
    * (perilaku lama v1.0.75). Bawaan 3 (permintaan pengguna — video yang macet
    * di beberapa bagian akhir tidak boleh menggantung seluruh batch). */
   gateSisa?: number;
+  /** v1.0.78: BATAS WAKTU PER VIDEO (menit) — bila video yang sedang diproses
+   * tidak selesai juga dalam N menit, video berikutnya LANGSUNG mulai diproses
+   * TANPA menghentikan video sekarang (keduanya berjalan bersamaan sampai yang
+   * lambat tuntas sendiri). 0 = tanpa batas waktu. Bawaan 45 (permintaan
+   * pengguna: 3 splitan biasanya selesai 10-30 menit — lewat 45 = lambat). */
+  batasMenit?: number;
   /** v1.0.16: kualitas hasil — cepat (720p ≤ ~50 MB) / ringan (720p kecil) / tajam (1080p) /
    * maksimal (1080p terbaik) / pas (v1.0.60: TOTAL split ≈ file asli, bagi rata) /
    * pasSetengah (v1.0.60: TOTAL split ≈ ½ file asli, bagi rata) */

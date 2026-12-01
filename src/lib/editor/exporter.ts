@@ -1246,6 +1246,13 @@ async function pickFrameTimes(sourceAsset: MediaAsset | undefined): Promise<numb
  * tidak membuat ulang cover (dulu tiap bagian buat baru = ratusan gambar di RAM) */
 const batchCoverCache = new Map<string, MediaAsset>();
 
+/** v1.0.78: buang cache cover batch (tombol Bersihkan Cache) */
+export function bersihkanCacheCover(): number {
+  const n = batchCoverCache.size;
+  batchCoverCache.clear();
+  return n;
+}
+
 function coverCacheKey(a: MediaAsset | undefined, ft?: number): string {
   const st = useEditor.getState();
   // v1.0.33: gaya cover ikut kunci — dulu cover cache gaya lama bisa dipakai
@@ -1311,11 +1318,16 @@ export async function runBatchExport(assetIds: string[]) {
   const mivoUrut = prefsAI?.provider === "mivo" && perluCover;
   if (mivoUrut) {
     const sisa = Math.max(0, Math.round(Number(pl.gateSisa ?? 3)));
+    const bm = Math.max(0, Math.round(Number(pl.batasMenit ?? 45)));
     useEditor.getState().patchExportState({
       label:
-        sisa > 0
-          ? `Mode MIVO: poster video berikutnya sudah mulai dibuat saat video sekarang tersisa ${sisa} bagian terakhir (cover tak tertukar — prep tetap satu per satu)...`
-          : "Mode MIVO: poster tiap video dibuat berurutan di studio Mivo — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split (cover tak tertukar)...",
+        sisa > 0 && bm > 0
+          ? `Mode MIVO: poster video berikutnya mulai saat tersisa ${sisa} bagian terakhir ATAU saat video sekarang melewati ${bm} menit (video lambat TETAP berjalan, tidak dihentikan)...`
+          : sisa > 0
+            ? `Mode MIVO: poster video berikutnya sudah mulai dibuat saat video sekarang tersisa ${sisa} bagian terakhir (cover tak tertukar — prep tetap satu per satu)...`
+            : bm > 0
+              ? `Mode MIVO: poster video berikutnya mulai setelah video sekarang tuntas ATAU melewati ${bm} menit (video lambat tetap berjalan sampai selesai)...`
+              : "Mode MIVO: poster tiap video dibuat berurutan di studio Mivo — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split (cover tak tertukar)...",
     });
   }
   // v1.0.77: aktifkan tombol manual (Lewati / Stop) — dibersihkan di finally
@@ -1923,7 +1935,7 @@ export async function runBatchExport(assetIds: string[]) {
      * segmen (maks sesuai setelan PARALEL pengguna, clamp 1-5, & anggaran RAM ~1,5 GB).
      * v1.0.77: + tombol manual LEWATI video ini & STOP seluruh render. */
     const runTurboQueue = async (): Promise<number> => {
-      const RAM_BUDGET_MB = 1500;
+      const RAM_BUDGET_MB = 2000; // v1.0.78: 1500 → 2000 (lebih banyak bagian Turbo paralel; watchdog menjaga)
       // v1.0.24: hormati setelan PARALEL pengguna (dulu selalu 5 paksa dan setelan
       // tidak pernah dipakai — makin besar paralel makin banyak dekoder aktif)
       // v1.0.66: penyedia Mivo → prep antar-video 1 (poster tiap video dibuat di
@@ -1954,10 +1966,27 @@ export async function runBatchExport(assetIds: string[]) {
         return !!d && d.size >= total;
       };
       const gateSisa = mivoUrut ? Math.max(0, Math.round(Number(pl.gateSisa ?? 3))) : 0;
+      // v1.0.78: BATAS WAKTU PER VIDEO (permintaan pengguna) — bila video yang
+      // sedang diproses TIDAK selesai juga dalam N menit (bawaan 45), video
+      // berikutnya LANGSUNG mulai diproses TANPA menghentikan video sekarang:
+      // keduanya berjalan bersamaan (bagian-bagiannya dirender paralel bersama)
+      // sampai video yang lambat tuntas sendiri. 0 = tanpa batas waktu.
+      const batasMenit = mivoUrut ? Math.max(0, Math.round(Number(pl.batasMenit ?? 45))) : 0;
+      const filmMulai = new Array<number>(jobs.length).fill(0); // epoch ms — kapan prep film mulai
+      const filmLewatBatas = (p: number): boolean =>
+        batasMenit > 0 && filmMulai[p] > 0 && Date.now() - filmMulai[p] >= batasMenit * 60_000;
+      // v1.0.78: anggaran RAM NAIK OTOMATIS +900 MB per video yang lewat batas waktu —
+      // bagian video lambat TETAP berjalan + bagian video baru ikut dirender bersamaan
+      // (permintaan pengguna: "ada 6 video paralel yang berjalan sampai 3 video
+      // paralel yang tadi kelamaan selesai")
+      const anggaranRam = () =>
+        RAM_BUDGET_MB +
+        900 * jobs.reduce((n, _, p) => n + (filmLewatBatas(p) && !filmTuntas(p) ? 1 : 0), 0);
       const bolehPrepMivo = (vi: number): boolean => {
         if (!mivoUrut) return true; // penyedia lain: perilaku lama (prep overlap)
         for (let p = 0; p < vi; p++) {
           if (filmTuntas(p)) continue;
+          if (filmLewatBatas(p)) continue; // v1.0.78: video berjalan melewati batas waktu → TIDAK menahan batch lagi
           const d = segDone.get(p);
           if (!d) return false; // film sebelumnya belum disiapkan — tahan urutan
           if (jobParts[p] - d.size > gateSisa) return false; // masih banyak sisa
@@ -2019,6 +2048,15 @@ export async function runBatchExport(assetIds: string[]) {
       batchCtl.stop = stopSemua;
       await new Promise<void>((resolve) => {
         let settled = false;
+        // v1.0.78: pompa ditendang tiap 30 dtk JUGA — batas waktu per video harus
+        // membuka gerbang walau tidak ada bagian yang selesai (semua bagian lambat)
+        const jam = setInterval(() => pump(), 30_000);
+        const selesai = () => {
+          if (settled) return;
+          settled = true;
+          clearInterval(jam);
+          resolve();
+        };
         // pompa antrean — ditetapkan ke variabel luar agar tombol manual
         // (lewatiFilmAktif/stopSemua) bisa memanggilnya kapan pun
         pump = () => {
@@ -2026,7 +2064,7 @@ export async function runBatchExport(assetIds: string[]) {
           // mulai prep film berikutnya — v1.0.75: DIJAGA GERBANG URUT MIVO
           // (bolehPrepMivo); v1.0.77: + pengecualian "tersisa ≤ gateSisa bagian"
           // + tombol manual (Stop menahan pekerjaan baru; film yang dilewati
-          // tidak disiapkan sama sekali)
+          // tidak disiapkan sama sekali); v1.0.78: + batas waktu per video
           while (prepRunning < PREP_CONC && prepNext < jobs.length && !stopReq && bolehPrepMivo(prepNext)) {
             if (skipSet.has(prepNext)) {
               const vi = prepNext++;
@@ -2043,6 +2081,7 @@ export async function runBatchExport(assetIds: string[]) {
             prepRunning++;
             prepAktif.add(vi);
             filmActive.add(vi);
+            filmMulai[vi] = Date.now(); // v1.0.78: catat mulai — dasar batas waktu per video
             void prepFilm(jobs[vi], vi)
               .catch((e) => {
                 console.error("Persiapan film gagal:", jobs[vi].title, e);
@@ -2079,7 +2118,7 @@ export async function runBatchExport(assetIds: string[]) {
             const pr = prepped.get(t.vi);
             if (!pr) break; // film belum selesai disiapkan — tunggu
             const w = segRamMB(t.vi, Math.max(0.1, pr.ranges[t.i].end - pr.ranges[t.i].start));
-            if (segRunning > 0 && ramUsed + w > RAM_BUDGET_MB) break;
+            if (segRunning > 0 && ramUsed + w > anggaranRam()) break;
             segQueue.shift();
             ramUsed += w;
             segRunning++;
@@ -2095,8 +2134,7 @@ export async function runBatchExport(assetIds: string[]) {
             segRunning === 0 &&
             (stopReq || (prepNext >= jobs.length && segQueue.length === 0))
           ) {
-            settled = true;
-            resolve();
+            selesai();
           }
         };
         pump();

@@ -35,6 +35,8 @@ interface NovacutFS {
   notify?: (title: string, body: string) => Promise<SaveResult>;
   /** v1.0.16: matikan PC (Windows) dengan jeda 60 detik */
   shutdownPC?: () => Promise<SaveResult>;
+  /** v1.0.78: bersihkan file sampah lama (>24 jam) di folder NOVACUT-Mivo */
+  cleanMivoJunk?: () => Promise<{ ok: boolean; count?: number; bytes?: number; error?: string }>;
 }
 
 /** v1.0.31: API AI dari main process (z-ai-web-dev-sdk) — opsional, gagal = fallback lokal.
@@ -193,6 +195,19 @@ export async function fileSizeInDir(dir: string, name: string): Promise<number> 
     return r.ok ? r.size ?? 0 : -1;
   } catch {
     return -1;
+  }
+}
+
+/** v1.0.78: PEMBERSIH SAMPAH MIVO — hapus file lama (>24 jam) di folder
+ * NOVACUT-Mivo (hasil tak terpanen, frame referensi, dsb). Web/non-desktop → 0.
+ * Kembalikan jumlah file yang dihapus. */
+export async function bersihkanSampahMivo(): Promise<number> {
+  if (!isDesktopFS() || !window.novacutFS?.cleanMivoJunk) return 0;
+  try {
+    const r = await window.novacutFS.cleanMivoJunk();
+    return r.ok ? r.count ?? 0 : 0;
+  } catch {
+    return 0;
   }
 }
 

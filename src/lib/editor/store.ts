@@ -174,6 +174,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     // saat tersisa 3 bagian terakhir (permintaan pengguna: video macet di
     // beberapa bagian akhir tidak boleh menggantung seluruh batch)
     gateSisa: 3,
+    // v1.0.78: batas waktu per video — lewat 45 menit, video berikutnya langsung
+    // mulai (tanpa menghentikan video sekarang; keduanya berjalan bersamaan)
+    batasMenit: 45,
     quality: "tajam" as const,
     smartSplit: false,
     skipExisting: true,

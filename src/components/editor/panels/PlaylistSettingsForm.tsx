@@ -324,6 +324,27 @@ export function PlaylistSettingsForm({ showSave = true, hideTitleScreen = false 
           <p className="text-[11px] leading-relaxed text-gray-500">
             Pelindung anti-macet: video yang lambat/macet di beberapa bagian akhir TIDAK menggantung seluruh batch — poster video berikutnya sudah dibuat & bagian-bagiannya langsung dirender bersamaan begitu tersisa ≤ N bagian. Pilih <b className="text-gray-400">TUNTAS 100%</b> bila ingin urutan poster Mivo seketat dulu.
           </p>
+          {/* v1.0.78: batas waktu per video */}
+          <div className="space-y-1 pt-1">
+            <Label className="text-xs text-gray-300" htmlFor="pl-batas">
+              Batas waktu per video (lewat batas → video berikutnya langsung mulai)
+            </Label>
+            <Select value={String(pl.batasMenit ?? 45)} onValueChange={(v) => setPl({ batasMenit: Math.max(0, Math.min(240, Number(v) || 0)) })}>
+              <SelectTrigger id="pl-batas" className="h-8 border-white/10 bg-white/[0.03] text-xs" aria-label="Batas waktu per video">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="border-white/10 bg-popover text-xs">
+                <SelectItem value="0">Tanpa batas waktu</SelectItem>
+                <SelectItem value="30">30 menit</SelectItem>
+                <SelectItem value="45">45 menit (disarankan)</SelectItem>
+                <SelectItem value="60">60 menit</SelectItem>
+                <SelectItem value="90">90 menit</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] leading-relaxed text-gray-500">
+              Jika 3 splitan yang sedang dikerjakan tidak selesai juga dalam N menit, video berikutnya <b className="text-gray-400">langsung diproses TANPA menghentikan video sekarang</b> — keduanya berjalan bersamaan (6 bagian paralel) sampai video yang lambat tuntas sendiri.
+            </p>
+          </div>
         </div>
       </Section>
 

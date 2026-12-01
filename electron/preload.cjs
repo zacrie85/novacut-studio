@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld("novacutFS", {
   openFolder: (dir) => ipcRenderer.invoke("fs:open-folder", dir),
   // v1.0.16: cek keberadaan & ukuran file di folder (resume batch) -> { ok, size? }
   statFile: (dir, name) => ipcRenderer.invoke("fs:stat-file", { dir, name }),
+  cleanMivoJunk: () => ipcRenderer.invoke("fs:clean-mivo"),
   fileSize: (path) => ipcRenderer.invoke("fs:file-size", { path }).then((r) => (r && r.ok ? Number(r.size) || 0 : -1)),
   // v1.0.16: notifikasi Windows (tampil walau jendela diminimalkan)
   notify: (title, body) => ipcRenderer.invoke("app:notify", { title, body }),

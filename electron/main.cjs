@@ -831,6 +831,41 @@ function registerFSIpc() {
     } catch {}
     return dir;
   };
+  // v1.0.78: PEMBERSIH SAMPAH MIVO (tombol "Bersihkan Cache" di panel export) —
+  // hapus file lama (>24 jam) di folder NOVACUT-Mivo: hasil yang tak terpanen,
+  // frame referensi, dsb. File segar (<24 jam) TIDAK disentuh — jembatan Mivo
+  // yang sedang berjalan tetap aman.
+  ipcMain.handle("fs:clean-mivo", async () => {
+    try {
+      const dir = mivoDir();
+      const batas = Date.now() - 24 * 60 * 60 * 1000;
+      let count = 0;
+      let bytes = 0;
+      let names = [];
+      try {
+        names = await fs.promises.readdir(dir);
+      } catch {
+        return { ok: true, count: 0, bytes: 0 };
+      }
+      for (const f of names) {
+        try {
+          const p = path.join(dir, f);
+          const stat = await fs.promises.stat(p);
+          if (stat.isFile() && stat.mtimeMs < batas) {
+            bytes += stat.size;
+            await fs.promises.unlink(p);
+            count += 1;
+          }
+        } catch {
+          /* abaikan satu file bermasalah */
+        }
+      }
+      return { ok: true, count, bytes };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+  });
+
   ipcMain.handle("mivo:bridge-start", (_e, payload) => {
     try {
       const dir = mivoDir();
