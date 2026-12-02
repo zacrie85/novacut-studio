@@ -2115,33 +2115,15 @@ export async function runBatchExport(assetIds: string[]) {
           failedSegs.set(vi, (failedSegs.get(vi) || 0) + 1);
           const m = e instanceof Error ? e.message : "error";
           markJob(jid, { label: `${partTxt} gagal ✗ (${m})` });
-          // v1.0.81: MACET BERULANG (penghitung film ≥3 — GPU+software+kilat):
-          // file sumber/mesin macet terus-menerus — sisa bagian film ini dibuang
-          // cepat; dulu tiap bagian macet 10-30 mnt satu per satu = batch tampak
-          // mati berjam-jam. Kini batch langsung lanjut ke film berikutnya.
-          if (m.includes("macet") || batasTercapai) { // v1.0.85: abort batas keras juga dihitung
-            macetFilm.set(vi, (macetFilm.get(vi) || 0) + 1);
-            if ((macetFilm.get(vi) || 0) >= 3) {
-              let buang = 0;
-              for (let k = segQueue.length - 1; k >= 0; k--) {
-                if (segQueue[k].vi === vi) {
-                  segQueue.splice(k, 1);
-                  buang++;
-                }
-              }
-              const totalS = prepped.get(vi)?.ranges.length ?? Math.max(1, jobParts[vi] || 1);
-              const dS = segDone.get(vi) ?? new Set<number>();
-              for (let i = 0; i < totalS; i++) {
-                if (!dS.has(i)) {
-                  dS.add(i);
-                  failedSegs.set(vi, (failedSegs.get(vi) || 0) + 1);
-                }
-              }
-              segDone.set(vi, dS);
-              markJob(jid, { label: `Mesin macet berulang — sisa ${buang} bagian dilewati, lanjut film berikutnya` });
-              useEditor.getState().patchExportState({ label: `${job.title} — mesin macet berulang, sisa bagian dilewati (lanjut film berikutnya)...` });
-              finishFilmIfDone(vi, totalS); // pompa otomatis lanjut lewat finally renderSegment
-            }
+          // v1.0.86: KEMBALI KE PERILAKU v1.0.77 — TIDAK ADA LAGI pembuangan
+          // otomatis! v1.0.81 membuang sisa film setelah 3× macet dan v1.0.85
+          // menghentikan video lewat batas waktu — keduanya membuang splitan
+          // yang SEHAT (laporan pengguna: "banyak splitan yang dilewat dan
+          // tidak selesai" — 72 file gagal, 5 film hilang). Kini bagian yang
+          // benar-benar beku 15 mnt hanya SATU bagian itu yang gagal — bagian
+          // lain tetap dirender, film berjalan normal sampai tuntas.
+          if (m.includes("macet") || batasTercapai) {
+            macetFilm.set(vi, (macetFilm.get(vi) || 0) + 1); // pencatat saja, tanpa efek pembuangan
           }
         }
         markSegDone(vi, i, total); // tetap dihitung tuntas agar film bisa tamat
@@ -2187,15 +2169,19 @@ export async function runBatchExport(assetIds: string[]) {
         return !!d && d.size >= total;
       };
       const gateSisa = mivoUrut ? Math.max(0, Math.round(Number(pl.gateSisa ?? 3))) : 0;
-      // v1.0.78: BATAS WAKTU PER VIDEO — bila video tidak selesai dalam N menit
-      // (bawaan 45), video berikutnya tetap mulai diproses (overlap paralel).
-      // v1.0.85: berlaku SELALU (dulu HANYA saat cover Mivo — pengguna tanpa
-      // cover tak pernah kebagian batas ini: `mivoUrut ? ... : 0` = setelan
-      // diam-diam diabaikan!) dan melewati batas = video DIHENTIKAN otomatis &
-      // batch lanjut ke video berikutnya — permintaan pengguna: "jika di suatu
-      // video proses yang sedang berjalannya terlalu lama maka bisa lanjut di
-      // proses video yang selanjutnya". 0 = tanpa batas waktu.
-      const batasMenit = Math.max(0, Math.round(Number(pl.batasMenit ?? 45)));
+      // v1.0.78: BATAS WAKTU PER VIDEO (permintaan pengguna) — bila video yang
+      // sedang diproses TIDAK selesai juga dalam N menit (bawaan 45), video
+      // berikutnya LANGSUNG mulai diproses TANPA menghentikan video sekarang:
+      // keduanya berjalan bersamaan sampai video yang lambat tuntas sendiri.
+      // 0 = tanpa batas waktu.
+      // v1.0.86: SEMANTIK LAMA DIPULIHKAN — batas HANYA membuka gerbang video
+      // berikutnya (overlap), TIDAK PERNAH menghentikan video berjalan. v1.0.85
+      // sempat menghentikan otomatis dgn jam dihitung sejak PREP → film yang
+      // menunggu antrean ikut "menua" → film SEHAT dibantai "dilewati" begitu
+      // kebagian giliran (laporan pengguna: "banyak splitan yang dilewat dan
+      // tidak selesai" — 5 film hilang begitu saja). Kembali ke perilaku
+      // v1.0.77: tidak ada penghentian/pembuangan otomatis.
+      const batasMenit = mivoUrut ? Math.max(0, Math.round(Number(pl.batasMenit ?? 45))) : 0;
       const filmMulai = new Array<number>(jobs.length).fill(0); // epoch ms — kapan prep film mulai
       const filmLewatBatas = (p: number): boolean =>
         batasMenit > 0 && filmMulai[p] > 0 && Date.now() - filmMulai[p] >= batasMenit * 60_000;
@@ -2228,8 +2214,8 @@ export async function runBatchExport(assetIds: string[]) {
       let pump: () => void = () => undefined;
       /** LEWATI video TERTENTU: semua bagiannya dibatalkan/dibuang (tanpa file),
        * film dinyatakan tuntas → batch langsung lanjut ke video berikutnya.
-       * Dipakai tombol manual "Lewati Video Ini" DAN — v1.0.85 — pengawas batas
-       * waktu per video (otomatis, tanpa tombol). */
+       * v1.0.86: HANYA dipicu tombol manual "Lewati Video Ini" — pengawas
+       * otomatis v1.0.85 dihapus (membantai film sehat di antrean). */
       const lewatiFilm = (target: number, alasan: string) => {
         if (skipSet.has(target) || filmTuntas(target)) return;
         skipSet.add(target);
@@ -2320,20 +2306,12 @@ export async function runBatchExport(assetIds: string[]) {
         // (lewatiFilmAktif/stopSemua) bisa memanggilnya kapan pun
         pump = () => {
           if (settled) return;
-          // v1.0.85: PENGAWAS BATAS WAKTU PER VIDEO — film yang melewati setelan
-          // "Batas Waktu Per Video" DIHENTIKAN otomatis & batch lanjut ke video
-          // berikutnya. Dulu batas v1.0.78 hanya berlaku saat cover Mivo (mivoUrut)
-          // dan hanya MEMBUKA gerbang tanpa menghentikan — film beku memegang
-          // batch selamanya bagi pengguna tanpa cover (keluhan: "episode 14/21
-          // sudah lebih dari 40 menit tidak gerak-gerak").
-          if (batasMenit > 0) {
-            for (let vi = 0; vi < jobs.length; vi++) {
-              if (filmLewatBatas(vi) && !filmTuntas(vi) && !skipSet.has(vi)) {
-                lewatiFilm(vi, `Melewati batas ${batasMenit} mnt — dihentikan otomatis`);
-                break; // satu film per ketukan — lewatiFilm memanggil pompa ulang
-              }
-            }
-          }
+          // v1.0.86: pengawas batas waktu per video v1.0.85 DIHAPUS — jam mulai
+          // dihitung sejak PREP sehingga film yang menunggu antrean ikut "menua"
+          // → film SEHAT dibantai "dilewati" begitu kebagian giliran (laporan
+          // pengguna: "banyak splitan yang dilewat dan tidak selesai" — 5 film
+          // hilang begitu saja). Perilaku dikembalikan ke v1.0.77: TIDAK ADA
+          // penghentian/pembuangan otomatis; lewati hanya lewat tombol manual.
           // mulai prep film berikutnya — v1.0.75: DIJAGA GERBANG URUT MIVO
           // (bolehPrepMivo); v1.0.77: + pengecualian "tersisa ≤ gateSisa bagian"
           // + tombol manual (Stop menahan pekerjaan baru; film yang dilewati

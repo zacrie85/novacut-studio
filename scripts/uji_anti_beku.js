@@ -38,11 +38,11 @@ harus(ex.includes("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog pers
 console.log("(3) statis — subtitle AI tidak bisa menggantung rantai:");
 harus(ex.includes("Transkripsi macet lebih 10 menit — dilewati"), "transkripsi dibatasi 10 menit (rantai antar film tidak mati)");
 
-console.log("(4) statis — mesin macet berulang → film cepat diserahkan:");
-harus(ex.includes("const macetFilm = new Map<number, number>();"), "penghitung macet per film ada");
+console.log("(4) statis — mesin macet berulang (v1.0.86: TANPA pembuangan otomatis):");
+harus(ex.includes("const macetFilm = new Map<number, number>();"), "penghitung macet per film ada (pencatat)");
 harus((ex.match(/macetFilm\.set\(vi, \(macetFilm\.get\(vi\) \|\| 0\) \+ 1\)/g) || []).length >= 4, "macet dihitung di semua jalur (GPU macet, software macet ×2, gagal akhir)");
-harus(ex.includes("if ((macetFilm.get(vi) || 0) >= 3) {"), "ambang ≥3 macet → sisa bagian film dibuang");
-harus(ex.includes("Mesin macet berulang — sisa") && ex.includes("segQueue.splice(k, 1)"), "sisa bagian diantrean dibuang + label jelas, film berikutnya lanjut");
+harus(!ex.includes("if ((macetFilm.get(vi) || 0) >= 3) {"), "v1.0.86: pembuangan sisa film saat ≥3 macet DIHAPUS (dulu membuang splitan sehat)");
+harus(!ex.includes("Mesin macet berulang — sisa") && !ex.includes("segQueue.splice(k, 1)"), "v1.0.86: tidak ada lagi sisa bagian dibuang dari antrean");
 harus(ex.includes("GPU macet, mencoba ulang TANPA GPU (software)"), "status UI saat retry tanpa GPU");
 harus(ex.includes("software juga gagal, mencoba mesin kilat"), "status UI saat jatuh ke mesin kilat");
 
@@ -110,26 +110,20 @@ const maju = (ms) => { asliNow[0] += ms; };
     timer();
     harus(!!pesan && pesan.includes("watchdog persiapan") && batal.has("j2"), "prep macet 15 mnt → watchdog menembak, film ditandai & batch lanjut");
   }
-  // (d) mesin macet berulang: 3 macet → sisa bagian dibuang, film berikutnya jalan
+  // (d) v1.0.86: mesin macet berulang TIDAK lagi membuang sisa bagian —
+  // hanya bagian yang benar-benar gagal ditandai, antrean tetap utuh
   {
-    // kondisi awal: film 0 sudah 2× macet (GPU & software), bagian 0-1 ditandai gagal
     const macetFilm = new Map([[0, 2]]);
     const segQueue = [{ vi: 0, i: 3 }, { vi: 0, i: 4 }, { vi: 1, i: 0 }, { vi: 0, i: 5 }];
-    const totalFilm = 6;
     const segDone = new Map([[0, new Set([0, 1])]]);
     const gagalFilm = new Map([[0, 2]]);
-    // bagian ke-3 film ini MACET (miror catch level bagian):
-    macetFilm.set(0, (macetFilm.get(0) || 0) + 1); // penghitung film naik
+    // bagian ke-2 film ini macet (miror catch level bagian v1.0.86):
+    macetFilm.set(0, (macetFilm.get(0) || 0) + 1); // penghitung naik — PENCATAT SAJA
     gagalFilm.set(0, (gagalFilm.get(0) || 0) + 1);
     segDone.get(0).add(2); // bagian yang gagal dihitung tuntas
-    if ((macetFilm.get(0) || 0) >= 3) {
-      for (let k = segQueue.length - 1; k >= 0; k--) if (segQueue[k].vi === 0) segQueue.splice(k, 1);
-      const d = segDone.get(0) ?? new Set();
-      for (let i = 0; i < totalFilm; i++) if (!d.has(i)) { d.add(i); gagalFilm.set(0, (gagalFilm.get(0) || 0) + 1); }
-      segDone.set(0, d);
-    }
-    harus(segQueue.length === 1 && segQueue[0].vi === 1, "film macet 3× → sisa bagiannya dibuang dari antrean, film LAIN tetap diantrekan");
-    harus((gagalFilm.get(0) || 0) === 6 && segDone.get(0).size === 6, "film macet dituntaskan sbg gagal (batch tidak menggantung menunggu film bermasalah)");
+    // TIDAK ADA blok pembuangan lagi (v1.0.81 dihapus di v1.0.86)
+    harus(segQueue.length === 4, "v1.0.86: 3× macet → TIDAK ADA sisa bagian dibuang — antrean utuh (dulu 3 bagian film ini dibuang)");
+    harus((gagalFilm.get(0) || 0) === 3 && segDone.get(0).size === 3, "hanya bagian yang benar-benar gagal ditandai — bagian lain tetap dirender");
   }
 
   if (gagal) {

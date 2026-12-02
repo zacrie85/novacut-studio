@@ -191,7 +191,7 @@ const formc = fs.readFileSync("src/components/editor/panels/PlaylistSettingsForm
 harus(formc.includes("Gerbang Video Berikutnya") && formc.includes("pl-gatesisa"), "setelan baru 'Gerbang Video Berikutnya' di form pengaturan");
 
 console.log("(1m) statis — V1.0.78: BATAS WAKTU PER VIDEO + RENDER LEBIH CEPAT + PERAWATAN APLIKASI:");
-harus(exp.includes("const batasMenit = Math.max(0, Math.round(Number(pl.batasMenit ?? 45)));"), "setelan BATAS WAKTU per video (bawaan 45) dibaca di penjadwal TANPA syarat mivoUrut (v1.0.85 — dulu hanya Mivo)");
+harus(exp.includes("const batasMenit = mivoUrut ? Math.max(0, Math.round(Number(pl.batasMenit ?? 45))) : 0;"), "setelan BATAS WAKTU per video (bawaan 45) dibaca di penjadwal — semantik v1.0.78 dipulihkan (v1.0.86): hanya buka gerbang, tidak pernah menghentikan");
 harus(exp.includes("if (filmLewatBatas(p)) continue;"), "video yang lewat batas waktu TIDAK menahan batch — video berikutnya langsung diproses");
 harus(exp.includes("const anggaranRam = () =>") && exp.includes("ramUsed + w > anggaranRam()"), "anggaran RAM NAIK OTOMATIS +900 MB per video lewat batas (6 bagian paralel berjalan bersama)");
 harus(exp.includes("setInterval(() => pump(), 30_000)"), "pompa ditendang tiap 30 dtk — batas waktu membuka gerbang walau tak ada bagian selesai");

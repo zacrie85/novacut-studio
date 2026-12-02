@@ -1,16 +1,17 @@
 #!/usr/bin/env node
-// Uji v1.0.85 — BATAS KERAS PER BAGIAN & PER VIDEO. Laporan pengguna (2
-// screenshot): "episode 14/21 sudah lebih dari 40 menit tidak gerak-gerak" +
-// folder hasil: part 13 & 14 = 0 bytes sejak 11:19-11:20, jam 12:22 masih 0
-// bytes (>60 mnt) — file dibuat lalu encode/simpan beku di awal.
-// AKAR (2): (1) fitur "Batas Waktu Per Video" v1.0.78 tertulis
-// `mivoUrut ? ... : 0` — hanya berlaku saat cover Mivo; pengguna TANPA cover
-// tak pernah kebagian batas = setelan diam-diam diabaikan; (2) beku 0-byte
-// tidak pernah dianggap "macet" oleh watchdog mesin → bagian diam selamanya.
-// PERBAIKAN: (A) batasMenit berlaku SELALU & melewati batas = video DIHENTIKAN
-// otomatis (lewatiFilm) → batch lanjut video berikutnya; (B) batas keras
-// 15 mnt PER BAGIAN (seluruh pekerjaan: mesin + simpan) → dianggap macet →
-// 3× macet → sisa film dibuang → film berikutnya (mesin v1.0.81 dipakai).
+// Uji v1.0.86 — KEMBALI KE PERILAKU v1.0.77 utk export & split. Laporan
+// pengguna (screenshot): "banyak splitan yang dilewat dan tidak selesai" —
+// Batch selesai 72 file GAGAL; 5 film "Dilewati manual (N bagian tak
+// dirender)"; 1 film "13 bagian gagal". AKAR (2 mekanisme v1.0.81-85):
+//  (1) auto-skip pompa v1.0.85: jam "batas waktu per video" dihitung sejak
+//      PREP → film yang menunggu antrean ikut "menua" → film SEHAT dibantai
+//      lewatiFilm otomatis begitu kebagian giliran;
+//  (2) pembuangan sisa film saat 3× macet (v1.0.81) + penghentian otomatis
+//      per bagian → di drive yang lambat, splitan sehat ikut terbuang.
+// v1.0.86: TIDAK ADA penghentian/pembuangan otomatis lagi — lewati HANYA via
+// tombol manual. Satu-satunya pengaman render yang tersisa: bagian yang
+// benar-benar beku 15 mnt → SATU bagian itu gagal (jelas di layar), bagian
+// lain tetap dirender, film berjalan normal sampai tuntas.
 "use strict";
 const fs = require("fs");
 const baca = (p) => fs.readFileSync(p, "utf8");
@@ -26,76 +27,69 @@ const harus = (kondisi, pesan) => {
   }
 };
 
-console.log("(1) batas per video — berlaku SELALU, bukan hanya saat cover Mivo:");
-harus(ex.includes("const batasMenit = Math.max(0, Math.round(Number(pl.batasMenit ?? 45)));"), "batasMenit dihitung TANPA syarat mivoUrut (bug v1.0.78: `mivoUrut ? ... : 0` = tak berlaku tanpa cover)");
-harus(!ex.includes("mivoUrut ? Math.max(0, Math.round(Number(pl.batasMenit ?? 45)))"), "pola lama `mivoUrut ? ... : 0` hilang");
+console.log("(1) batas waktu per video — kembali ke semantik v1.0.78 (HANYA buka gerbang, tidak pernah menghentikan):");
+harus(ex.includes("const batasMenit = mivoUrut ? Math.max(0, Math.round(Number(pl.batasMenit ?? 45))) : 0;"), "batasMenit kembali bersyarat mivoUrut (pengguna tanpa cover = tanpa batas, persis v1.0.77)");
+harus(!ex.includes("const batasMenit = Math.max(0, Math.round(Number(pl.batasMenit ?? 45)));"), "versi tanpa syarat (v1.0.85) hilang");
 
-console.log("(2) melewati batas per video → video DIHENTIKAN otomatis, batch lanjut:");
-harus(ex.includes("const lewatiFilm = (target: number, alasan: string)") && ex.includes('lewatiFilm(target, "Dilewati manual")'), "lewatiFilm dipakai tombol manual — perilaku lewati lama UTUH");
-harus(ex.includes("filmLewatBatas(vi) && !filmTuntas(vi) && !skipSet.has(vi)") && ex.includes("Melewati batas ${batasMenit} mnt — dihentikan otomatis"), "pompa memeriksa batas per video tiap ketukan → lewatiFilm otomatis");
-harus(ex.includes("batchCtl.signalFilm) {\n          if (owner === target) sig.aborted = true;") || /for \(const \[sig, owner\] of batchCtl\.signalFilm\) \{\s*\n\s*if \(owner === target\) sig\.aborted = true;/.test(ex), "sinyal bagian film yang dibatalkan dibatalkan dgn bersih (2 pemanggil: manual & otomatis)");
+console.log("(2) TIDAK ADA auto-skip — lewati HANYA via tombol manual:");
+harus(!ex.includes("Melewati batas ${batasMenit} mnt — dihentikan otomatis"), "label penghentian otomatis v1.0.85 hilang");
+harus(!/pump = \(\) => \{[\s\S]{0,600}?lewatiFilm\(/.test(ex), "pompa TIDAK memanggil lewatiFilm otomatis lagi");
+harus(ex.includes('lewatiFilm(target, "Dilewati manual")'), "tombol manual 'Lewati Video Ini' tetap berfungsi (satu-satunya pemanggil)");
+harus(ex.includes("Dilewati manual — tidak dirender"), "jalur skip manual lama (prep loop) tetap utuh");
 
-console.log("(3) batas keras PER BAGIAN 15 mnt — beku 0-byte pun tertangkap:");
-harus(ex.includes("const kerjaBagian = async () => {") && ex.includes("Promise.race([\n          kerjaBagian(),"), "seluruh pekerjaan bagian (mesin + simpan) di-race — hang di titik mana pun tertangkap");
-harus(ex.includes("Bagian macet lebih 15 menit — dibatalkan otomatis") && ex.includes("}, 15 * 60_000);"), "batas 15 MNT per bagian dgn pesan macet");
-harus(ex.includes("batasTercapai = true;") && ex.includes("sig.aborted = true; // v1.0.85: hentikan mesin yang masih hidup"), "timer mematikan sinyal mesin dulu — pekerjaan tidak bocor");
-harus(ex.includes("!mBatal.includes(\"macet\") && !batasTercapai") && ex.includes("if (m.includes(\"macet\") || batasTercapai) {"), "abort setelah batas tetap masuk jalur MACET (bukan \"dilewati manual\")");
-harus(ex.includes("if (timerBagian) clearTimeout(timerBagian);"), "timer dibersihkan di finally — tak bocor antar bagian");
-harus(ex.includes("(macetFilm.get(vi) || 0) >= 3"), "mesin v1.0.81 utuh: 3× macet → sisa film dibuang → film berikutnya");
+console.log("(3) TIDAK ADA pembuangan sisa film saat macet berulang:");
+harus(!ex.includes("if ((macetFilm.get(vi) || 0) >= 3) {"), "ambang ≥3 macet → buang sisa film DIHAPUS (v1.0.81)");
+harus(!ex.includes("Mesin macet berulang — sisa") && !ex.includes("segQueue.splice(k, 1)"), "sisa bagian TIDAK pernah dibuang dari antrean lagi");
+harus(ex.includes("macetFilm.set(vi, (macetFilm.get(vi) || 0) + 1); // pencatat saja, tanpa efek pembuangan"), "penghitung macet tinggal pencatat");
 
-console.log("(4) versi = 1.0.85:");
-harus(versi.includes('export const VERSI = "1.0.85";') && pkg.version === "1.0.85", "versi.ts = package.json = 1.0.85");
+console.log("(4) satu-satunya pengaman render: bagian beku 15 mnt → SATU bagian gagal, lainnya tetap dirender:");
+harus(ex.includes("const kerjaBagian = async () => {") && ex.includes("Promise.race([\n          kerjaBagian(),"), "bagian tetap di-race dgn timer 15 mnt (beku 0-byte tidak menggantung batch selamanya)");
+harus(ex.includes("Bagian macet lebih 15 menit — dibatalkan otomatis") && ex.includes("}, 15 * 60_000);"), "batas 15 MNT per bagian tetap ada");
+harus(ex.includes("!mBatal.includes(\"macet\") && !batasTercapai"), "abort batas keras tetap masuk jalur GAGAL (bukan 'dilewati manual')");
+harus(ex.includes("if (timerBagian) clearTimeout(timerBagian);"), "timer dibersihkan di finally");
+harus(ex.includes("markSegDone(vi, i, total); // tetap dihitung tuntas agar film bisa tamat"), "bagian gagal tetap dihitung tuntas → film TAMAT NORMAL, bagian lain dirender semua");
 
-console.log("(5) simulasi:");
+console.log("(5) pengaman persiapan tetap (bukan pembuangan render): prep watchdog 15 mnt, poster 3 mnt, cek file berbatas:");
+harus(ex.includes("const PREP_STALL_MS = 15 * 60_000;"), "watchdog persiapan utuh");
+harus(ex.includes("const BATAS_MS = 3 * 60_000;"), "tunggu poster Mivo 3 mnt utuh");
+harus(ex.includes("statLewatBeruntun"), "cek file tahan banting utuh");
+
+console.log("(6) versi = 1.0.86:");
+harus(versi.includes('export const VERSI = "1.0.86";') && pkg.version === "1.0.86", "versi.ts = package.json = 1.0.86");
+
+console.log("(7) simulasi:");
 (async () => {
-  const macetFilm = { n: 0 };
-  // (a) bagian beku selamanya → timer 15 mnt (sim 30ms) menang → macet++
-  const kerjaBeku = () => new Promise(() => {});
+  // (a) film antrean "menua" — dulu dibantai auto-skip, kini TIDAK disentuh
+  const batasMenit = 0; // pengguna tanpa cover → 0 (v1.0.77)
+  const filmMulai = Date.now() - 60 * 60_000; // 1 jam sejak prep
+  const filmLewat = batasMenit > 0 && filmMulai > 0 && Date.now() - filmMulai >= batasMenit * 60_000;
+  harus(!filmLewat, "film antrean 60 mnt + tanpa cover → TIDAK pernah 'lewat batas' → tidak dibantai");
+  // (b) bagian beku → SATU bagian gagal, sisa antrean UTUH (tanpa discard)
+  const antrean = [{ vi: 0, i: 3 }, { vi: 0, i: 4 }, { vi: 1, i: 0 }, { vi: 0, i: 5 }];
   let timer = null;
-  let errBatas = "";
+  let gagalBagian = 0;
   try {
     await Promise.race([
-      kerjaBeku(),
+      new Promise(() => {}), // encode beku selamanya
       new Promise((_, rej) => {
         timer = setTimeout(() => rej(new Error("Bagian macet lebih 15 menit — dibatalkan otomatis (mesin/drive bermasalah)")), 30);
       }),
     ]);
-  } catch (e) {
-    errBatas = e.message;
+  } catch {
+    gagalBagian++; // 1 bagian gagal
   }
   clearTimeout(timer);
-  if (errBatas.includes("macet")) macetFilm.n++;
-  harus(macetFilm.n === 1, "bagian beku (0-byte selamanya) → batas menang → dianggap MACET (dulu: diam tanpa dianggap apa pun)");
-  // (b) mesin melempar "Dibatalkan" SETELAH batas tercapai → tetap macet, bukan dilewati
-  const batasTercapai = true;
-  const m = "Dibatalkan";
-  const keJalurLewati = (sigAborted, pesan) => (sigAborted || pesan.includes("Dibatalkan") || pesan.includes("Dihentikan pengguna")) && !pesan.includes("macet") && !batasTercapai;
-  const keJalurMacet = (pesan) => pesan.includes("macet") || batasTercapai;
-  harus(!keJalurLewati(true, m) && keJalurMacet(m), "abort mesin setelah batas → jalur MACET (penghitung film naik)");
-  // (c) 3× macet → sisa bagian film dibuang → film tuntas → batch lanjut
-  const totalPart = 21;
-  const sudahSelesai = 13; // episode 14/21 — 13 part tuntas
-  macetFilm.n = 3;
-  const dS = new Set(Array.from({ length: sudahSelesai }, (_, i) => i));
+  harus(gagalBagian === 1 && antrean.length === 4, "bagian beku → hanya 1 bagian gagal — 4 bagian lain di antrean UTUH, dirender semua (dulu: sisa film dibuang)");
+  // (c) 3× macet → TIDAK ada discard: antrean tetap utuh
+  const macetFilm = 3;
   let dibuang = 0;
-  if (macetFilm.n >= 3) {
-    for (let i = 0; i < totalPart; i++) {
-      if (!dS.has(i)) {
-        dS.add(i);
-        dibuang++;
-      }
-    }
-  }
-  harus(dibuang === 8 && dS.size === totalPart, "3× macet → sisa 8 bagian dibuang → film dinyatakan tuntas → batch LANJUT film berikutnya");
-  // (d) film sehat < 45 mnt → TIDAK disentuh pengawas
-  const batasMenit = 45;
-  const filmMulai = Date.now() - 30 * 60_000;
-  const filmLewat = batasMenit > 0 && filmMulai > 0 && Date.now() - filmMulai >= batasMenit * 60_000;
-  harus(!filmLewat, "film sehat 30 mnt di bawah batas 45 → pengawas diam (tidak membunuh pekerjaan sehat)");
+  const ambangDiscard = false; // blok v1.0.81 sudah dihapus
+  if (ambangDiscard && macetFilm >= 3) dibuang = antrean.length;
+  harus(dibuang === 0 && antrean.length === 4, "3× macet → 0 bagian dibuang — film berjalan sampai tuntas seperti v1.0.77");
 
   if (gagal) {
     console.error("=== GAGAL: " + gagal + " asersi ===");
     process.exit(1);
   }
-  console.log("=== SEMUA UJI BATAS-KERAS v1.0.85 LULUS ✓ ===");
+  console.log("=== SEMUA UJI KEMBALI-v1.0.77 (BATAS-KERAS) v1.0.86 LULUS ✓ ===");
 })();
