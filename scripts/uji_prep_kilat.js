@@ -40,8 +40,9 @@ harus(exporter.includes("for (let s = 0; s < 30 && !batchCtl.stopReq; s++)"), "c
 harus(!exporter.includes("BATAS_MS = 15 * 60_000"), "batas 15 mnt lama hilang");
 harus(exporter.includes("const PREP_STALL_MS = 15 * 60_000;"), "watchdog persiapan 15 mnt TETAP (pengaman, bukan penunda)");
 
-console.log("(4) versi = 1.0.84 & banner tetap menampilkan versi:");
-harus(versi.includes('export const VERSI = "1.0.84";') && pkg.version === "1.0.84", "versi.ts = package.json = 1.0.84");
+console.log("(4) versi & banner tetap menampilkan versi:");
+const vP = (versi.match(/export const VERSI = "([^"]+)";/) || [])[1];
+harus(!!vP && vP === pkg.version, `versi.ts = package.json = ${vP || "?"} (satu sumber, dinamis)`);
 
 console.log("(5) simulasi:");
 (async () => {

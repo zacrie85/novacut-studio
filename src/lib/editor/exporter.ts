@@ -1895,7 +1895,13 @@ export async function runBatchExport(assetIds: string[]) {
       const sig: BatchAbortSignal = { aborted: false };
       batchCtl.signals.add(sig);
       batchCtl.signalFilm.set(sig, vi);
-      try {
+      // v1.0.85: seluruh pekerjaan bagian (mesin + simpan ke folder hasil) dibalapan
+      // dgn batas keras 15 MENIT — keluhan pengguna (screenshot folder hasil):
+      // part 13 & 14 = 0 bytes lebih 60 menit (file dibuat, encode/simpan beku di
+      // awal) → dulu bagian diam SELAMANYA tanpa pernah dianggap macet oleh
+      // watchdog mesin. Lewat batas → sinyal abort + error berisi "macet" →
+      // penghitung film naik (≥3 → sisa film dibuang, lanjut film berikutnya).
+      const kerjaBagian = async () => {
         useEditor.getState().patchExportState({
           label: `${job.title} — ${partTxt} (${doneCount + 1}/${jobs.length} berjalan)`,
           batchIndex: vi,
@@ -2082,9 +2088,26 @@ export async function runBatchExport(assetIds: string[]) {
         // (permintaan pengguna: thumbnail cukup hidup DI DALAM video sbg intro;
         // gambar SAMA terpasang dari memori lewat asset, tanpa file terpisah)
         markSegDone(vi, i, total);
+      };
+      let timerBagian: ReturnType<typeof setTimeout> | null = null;
+      let batasTercapai = false; // v1.0.85: abort dari mesin setelah batas = tetap macet
+      try {
+        await Promise.race([
+          kerjaBagian(),
+          new Promise<never>((_, rej) => {
+            timerBagian = setTimeout(() => {
+              batasTercapai = true;
+              sig.aborted = true; // v1.0.85: hentikan mesin yang masih hidup
+              rej(new Error("Bagian macet lebih 15 menit — dibatalkan otomatis (mesin/drive bermasalah)"));
+            }, 15 * 60_000);
+          }),
+        ]);
       } catch (e) {
         // v1.0.77: bagian yang DIBATALKAN manual dihitung "dilewati" — BUKAN gagal
-        if (sig.aborted || (e instanceof Error && e.message.includes("Dibatalkan")) || (e instanceof Error && e.message.includes("Dihentikan pengguna"))) {
+        // v1.0.85: abort dari batas keras per bagian (pesan mengandung "macet")
+        // tetap masuk jalur GAGAL-MACET — penghitung film naik, bukan "dilewati"
+        const mBatal = e instanceof Error ? e.message : "";
+        if ((sig.aborted || mBatal.includes("Dibatalkan") || mBatal.includes("Dihentikan pengguna")) && !mBatal.includes("macet") && !batasTercapai) {
           skippedSegs.set(vi, (skippedSegs.get(vi) || 0) + 1);
           markJob(jid, { label: `${partTxt} dilewati (manual)` });
         } else {
@@ -2096,7 +2119,7 @@ export async function runBatchExport(assetIds: string[]) {
           // file sumber/mesin macet terus-menerus — sisa bagian film ini dibuang
           // cepat; dulu tiap bagian macet 10-30 mnt satu per satu = batch tampak
           // mati berjam-jam. Kini batch langsung lanjut ke film berikutnya.
-          if (m.includes("macet")) {
+          if (m.includes("macet") || batasTercapai) { // v1.0.85: abort batas keras juga dihitung
             macetFilm.set(vi, (macetFilm.get(vi) || 0) + 1);
             if ((macetFilm.get(vi) || 0) >= 3) {
               let buang = 0;
@@ -2123,6 +2146,7 @@ export async function runBatchExport(assetIds: string[]) {
         }
         markSegDone(vi, i, total); // tetap dihitung tuntas agar film bisa tamat
       } finally {
+        if (timerBagian) clearTimeout(timerBagian); // v1.0.85: timer tak bocor antar bagian
         batchCtl.signals.delete(sig);
         batchCtl.signalFilm.delete(sig);
       }
@@ -2163,12 +2187,15 @@ export async function runBatchExport(assetIds: string[]) {
         return !!d && d.size >= total;
       };
       const gateSisa = mivoUrut ? Math.max(0, Math.round(Number(pl.gateSisa ?? 3))) : 0;
-      // v1.0.78: BATAS WAKTU PER VIDEO (permintaan pengguna) — bila video yang
-      // sedang diproses TIDAK selesai juga dalam N menit (bawaan 45), video
-      // berikutnya LANGSUNG mulai diproses TANPA menghentikan video sekarang:
-      // keduanya berjalan bersamaan (bagian-bagiannya dirender paralel bersama)
-      // sampai video yang lambat tuntas sendiri. 0 = tanpa batas waktu.
-      const batasMenit = mivoUrut ? Math.max(0, Math.round(Number(pl.batasMenit ?? 45))) : 0;
+      // v1.0.78: BATAS WAKTU PER VIDEO — bila video tidak selesai dalam N menit
+      // (bawaan 45), video berikutnya tetap mulai diproses (overlap paralel).
+      // v1.0.85: berlaku SELALU (dulu HANYA saat cover Mivo — pengguna tanpa
+      // cover tak pernah kebagian batas ini: `mivoUrut ? ... : 0` = setelan
+      // diam-diam diabaikan!) dan melewati batas = video DIHENTIKAN otomatis &
+      // batch lanjut ke video berikutnya — permintaan pengguna: "jika di suatu
+      // video proses yang sedang berjalannya terlalu lama maka bisa lanjut di
+      // proses video yang selanjutnya". 0 = tanpa batas waktu.
+      const batasMenit = Math.max(0, Math.round(Number(pl.batasMenit ?? 45)));
       const filmMulai = new Array<number>(jobs.length).fill(0); // epoch ms — kapan prep film mulai
       const filmLewatBatas = (p: number): boolean =>
         batasMenit > 0 && filmMulai[p] > 0 && Date.now() - filmMulai[p] >= batasMenit * 60_000;
@@ -2199,9 +2226,21 @@ export async function runBatchExport(assetIds: string[]) {
       let segRunning = 0;
       /** pompa antrean — didefinisikan di bawah (penunjuk awal kosong) */
       let pump: () => void = () => undefined;
-      /** LEWATI video yang sedang diproses: semua bagiannya dibatalkan/dibuang
-       * (tanpa file), film dinyatakan tuntas → batch langsung lanjut ke video
-       * berikutnya. Menekan tombol di panel = memanggil ini. */
+      /** LEWATI video TERTENTU: semua bagiannya dibatalkan/dibuang (tanpa file),
+       * film dinyatakan tuntas → batch langsung lanjut ke video berikutnya.
+       * Dipakai tombol manual "Lewati Video Ini" DAN — v1.0.85 — pengawas batas
+       * waktu per video (otomatis, tanpa tombol). */
+      const lewatiFilm = (target: number, alasan: string) => {
+        if (skipSet.has(target) || filmTuntas(target)) return;
+        skipSet.add(target);
+        markJob(jobs[target].origId, { label: `${alasan} — lanjut video berikutnya...` });
+        // batalkan segmen film target yang sedang berjalan
+        for (const [sig, owner] of batchCtl.signalFilm) {
+          if (owner === target) sig.aborted = true;
+        }
+        useEditor.getState().patchExportState({ label: `${jobs[target].title} — ${alasan}, lanjut video berikutnya...` });
+        pump();
+      };
       const lewatiFilmAktif = () => {
         if (stopReq) return;
         let target = -1;
@@ -2223,14 +2262,7 @@ export async function runBatchExport(assetIds: string[]) {
           }
         }
         if (target < 0) return;
-        skipSet.add(target);
-        markJob(jobs[target].origId, { label: "Dilewati manual — lanjut video berikutnya..." });
-        // batalkan segmen film target yang sedang berjalan
-        for (const [sig, owner] of batchCtl.signalFilm) {
-          if (owner === target) sig.aborted = true;
-        }
-        useEditor.getState().patchExportState({ label: `Video dilewati manual — ${jobs[target].title} dihentikan, lanjut video berikutnya...` });
-        pump();
+        lewatiFilm(target, "Dilewati manual");
       };
       /** STOP seluruh render export & split (permintaan pengguna): bagian berjalan
        * dibatalkan bersih, tidak ada pekerjaan baru, batch ditutup. */
@@ -2288,6 +2320,20 @@ export async function runBatchExport(assetIds: string[]) {
         // (lewatiFilmAktif/stopSemua) bisa memanggilnya kapan pun
         pump = () => {
           if (settled) return;
+          // v1.0.85: PENGAWAS BATAS WAKTU PER VIDEO — film yang melewati setelan
+          // "Batas Waktu Per Video" DIHENTIKAN otomatis & batch lanjut ke video
+          // berikutnya. Dulu batas v1.0.78 hanya berlaku saat cover Mivo (mivoUrut)
+          // dan hanya MEMBUKA gerbang tanpa menghentikan — film beku memegang
+          // batch selamanya bagi pengguna tanpa cover (keluhan: "episode 14/21
+          // sudah lebih dari 40 menit tidak gerak-gerak").
+          if (batasMenit > 0) {
+            for (let vi = 0; vi < jobs.length; vi++) {
+              if (filmLewatBatas(vi) && !filmTuntas(vi) && !skipSet.has(vi)) {
+                lewatiFilm(vi, `Melewati batas ${batasMenit} mnt — dihentikan otomatis`);
+                break; // satu film per ketukan — lewatiFilm memanggil pompa ulang
+              }
+            }
+          }
           // mulai prep film berikutnya — v1.0.75: DIJAGA GERBANG URUT MIVO
           // (bolehPrepMivo); v1.0.77: + pengecualian "tersisa ≤ gateSisa bagian"
           // + tombol manual (Stop menahan pekerjaan baru; film yang dilewati
