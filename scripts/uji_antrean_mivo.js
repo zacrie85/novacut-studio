@@ -176,7 +176,7 @@ harus(exp.includes("dihentikan") && exp.includes("Render DIHENTIKAN pengguna"), 
 const turbo = fs.readFileSync("src/lib/editor/turboExport.ts", "utf8");
 const fast = fs.readFileSync("src/lib/editor/fastExport.ts", "utf8");
 harus(turbo.includes("const STALL_MS = 10 * 60 * 1000;") && fast.includes("export const STALL_MS = 10 * 60 * 1000;"), "WATCHDOG 10 MENIT di dua mesin — render macet tidak menggantung 1 jam lagi");
-harus(turbo.includes('hardwareAcceleration: opts.softGpu ? "no-preference" : "prefer-hardware"') && fast.includes("hardwareAcceleration: \"prefer-hardware\""), "encoder GPU dulu (prefer-hardware) — v1.0.80: Turbo bisa jatuh ke software saat GPU macet");
+harus(turbo.includes('hardwareAcceleration: opts.softGpu ? "no-preference" : "prefer-hardware"') && fast.includes('hardwareAcceleration: "no-preference"'), "v1.0.82: kilat + Turbo software (no-preference) — GPU paksa dihilangkan dgn softGpu tetap tersedia");
 harus(turbo.includes("purgePartialFile(opts.directSave!.dir") && fast.includes("purgePartialFile(opts.directSave!.dir"), "file parsial hasil abort DIKOSONGKAN — resume tidak mengira file rusak sbg sudah ada");
 harus(exp.includes("const tungguPosterAI") && exp.includes("tunggu poster (sisa ~${sisaMenit} mnt), coba lagi 60 dtk") && exp.includes("const BATAS_MS = 15 * 60_000;"), "TOKEN HABIS: tunggu poster Mivo maks 15 mnt dgn status sisa menit, lalu fallback lokal (v1.0.81: bukan 6 jam)");
 harus(exp.includes("Mivo belum siap"), "status menunggu poster terlihat di baris video");
@@ -204,7 +204,7 @@ const formc78 = fs.readFileSync("src/components/editor/panels/PlaylistSettingsFo
 harus(formc78.includes("pl-batas") && formc.includes("Tanpa batas waktu"), "setelan 'Batas waktu per video' di form pengaturan");
 const turbo78 = fs.readFileSync("src/lib/editor/turboExport.ts", "utf8");
 const fast78 = fs.readFileSync("src/lib/editor/fastExport.ts", "utf8");
-harus(turbo78.includes('hardwareAcceleration: hw ?? "prefer-hardware"') && turbo78.includes('hardwareAcceleration: opts.softGpu ? "no-preference" : "prefer-hardware"'), "Turbo: encoder + decoder GPU dulu — v1.0.80 dgn fallback software (softGpu)");
+harus(turbo78.includes('hardwareAcceleration: hw ?? "no-preference"') && turbo78.includes('hardwareAcceleration: opts.softGpu ? "no-preference" : "prefer-hardware"'), "v1.0.82: Turbo decoder default software (no-preference), ternary softGpu tetap");
 harus(turbo78.includes("const gopSize = fps * 4;") && fast78.includes("const gopSize = fps * 4;"), "keyframe tiap 4 dtk (dulu 2) — encode lebih cepat & file lebih kecil, kualitas tetap");
 harus(turbo78.includes("const kerjaAudio: Promise<void> = (async () => {") && fast78.includes("const kerjaAudio: Promise<void> = support.audioCodec") && turbo78.includes("await kerjaAudio;") && fast78.includes("await kerjaAudio;"), "AUDIO & VIDEO dirender BERSAMAAN (dulu berurutan) — bagian film panjang tuntas lebih cepat");
 harus(turbo78.includes("const BATCH_BYTES = 4 * 1024 * 1024;") && turbo78.includes("await fillBuf(8);"), "decode lebih lancar: batch baca 4 MB + prefetch lebih dalam (8 frame)");

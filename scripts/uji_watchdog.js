@@ -29,7 +29,7 @@ harus(turbo.includes("const wdTolak = new Promise<never>((_, rej) => {") && turb
 harus(turbo.includes("for (const k of bunuh) {"), "penutup paksa sumber daya dijalankan saat menembak");
 harus(turbo.includes("if (dec.state !== \"closed\") dec.close(); // paksa gagal") && turbo.includes("killRef"), "dekoder GPU punya handle paksa-tutup (await menggantung lepas)");
 harus(turbo.includes("if (encoder.state !== \"closed\") encoder.close(); // encode/flush yang menggantung langsung gagal"), "enkoder juga ditutup paksa");
-harus(turbo.includes("hardwareAcceleration: hw ?? \"prefer-hardware\"") && turbo.includes("hardwareAcceleration: opts.softGpu ? \"no-preference\" : \"prefer-hardware\""), "opsi softGpu: decode & encode software saat GPU macet");
+harus(turbo.includes("hardwareAcceleration: hw ?? \"no-preference\"") && turbo.includes("hardwareAcceleration: opts.softGpu ? \"no-preference\" : \"prefer-hardware\""), "opsi softGpu: decode software; v1.0.82 default dekoder = no-preference (software)");
 harus(turbo.includes("} finally {\n    wdSelesai();"), "timer dimatikan di akhir (tidak bocor antar bagian)");
 
 console.log("(2) statis fastExport.ts (mesin kilat):");
@@ -53,7 +53,7 @@ harus(
   "software pun macet → sisa film pakai mesin kilat (v1.0.81: + penghitung macet per film)"
 );
 harus(exporter.includes("...(pr.softGpu ? { softGpu: true } : {})"), "bagian berikutnya film yang sama langsung software tanpa macet lagi");
-harus(exporter.includes("prepped.set(vi, { clip, tracks, ranges, audio, tlSubs, turbo, audioCopy, softGpu: false })"), "softGpu diinisialisasi false per film");
+harus(exporter.includes("prepped.set(vi, { clip, tracks, ranges, audio, tlSubs, turbo, audioCopy, softGpu: true })"), "v1.0.82: softGpu TRUE (software) utk SEMUA film — akar macet GPU-driver hilang");
 
 // ===== (4) SIMULASI PERILAKU =====
 console.log("(4) simulasi timer watchdog & logika retry:");

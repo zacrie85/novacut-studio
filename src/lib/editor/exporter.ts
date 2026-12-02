@@ -1800,7 +1800,14 @@ export async function runBatchExport(assetIds: string[]) {
       // Batas ukuran preset cepat tetap dijaga lewat reservasi bitrate audio di
       // rumus bitrate (320 kbps utk salinan, 192 kbps bila terpaksa re-encode).
       const audioCopy = turbo ? copyOk : false;
-      prepped.set(vi, { clip, tracks, ranges, audio, tlSubs, turbo, audioCopy, softGpu: false });
+      // v1.0.82: DEFAULT SOFTWARE (no-preference) — permintaan pengguna "balik ke
+      // v1.0.77": GPU driver bawaan (prefer-hardware, v1.0.78) = AKAR MACET di
+      // komputernya (dekoder/enkoder GPU-driver menggantung, bagian beku 10-30
+      // mnt). Kini decode+encode software utk SEMUA film — perilaku render
+      // persis v1.0.77 yang stabil — sambil kecepatan tetap naik dr audio
+      // paralel + keyframe 4 dtk + prefetch dalam. Jalur GPU tinggal sbg jalur
+      // mati (tak pernah dipakai) untuk kompatibilitas kode.
+      prepped.set(vi, { clip, tracks, ranges, audio, tlSubs, turbo, audioCopy, softGpu: true });
       if (prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)"); // v1.0.81: batal sebelum antre — pump sudah menandai film gagal
       if (turbo) {
         useEditor.getState().patchExportState({

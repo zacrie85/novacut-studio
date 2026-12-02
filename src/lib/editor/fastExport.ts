@@ -886,8 +886,13 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
       height: h,
       bitrate: opts.bitrate ?? 9_000_000,
       framerate: fps,
-      // v1.0.77: GPU dulu bila tersedia — render lebih cepat (fallback otomatis ke software)
-      hardwareAcceleration: "prefer-hardware",
+      // v1.0.82: SOFTWARE (no-preference) — permintaan pengguna "balik ke v1.0.77":
+      // enkoder GPU paksa (prefer-hardware v1.0.77-81) = salah satu akar macet
+      // GPU-driver di komputernya (jalur kilat TIDAK dijaga softGpu). Dulu
+      // "GPU dulu, fallback otomatis software" — fallback itu tak pernah cukup
+      // bila decode elemen video ikut menggantung. Kini software langsung:
+      // kecepatan hampir sama, kestabilan seperti v1.0.77.
+      hardwareAcceleration: "no-preference",
       ...(support.videoMuxCodec === "avc" ? { avc: { format: "avc" as const } } : {}),
     });
     // v1.0.80: daftarkan penutup paksa enkoder utk watchdog mandiri

@@ -165,9 +165,11 @@ async function* decodeVideoRange(
     codec: tr.codec,
     description: tr.description as unknown as BufferSource,
     optimizeForLatency: false,
-    // v1.0.78: dekoder GPU dulu bila tersedia (decode lebih cepat)
-    // v1.0.80: bila GPU macet (watchdog menembak) → dicoba ulang tanpa GPU
-    hardwareAcceleration: hw ?? "prefer-hardware",
+    // v1.0.82: DEFAULT SOFTWARE (no-preference) — GPU driver bawaan (v1.0.78) =
+    // akar macet di komputer pengguna ("balik ke v1.0.77"). Pemanggil yang
+    // lewat `hw` tetap bisa pilih, tapi bila tidak lewat → software. Dgn
+    // softGpu=true di antrean, prefer-hardware kini tak pernah terpakai.
+    hardwareAcceleration: hw ?? "no-preference",
   });
   const cleanup = () => {
     try {
