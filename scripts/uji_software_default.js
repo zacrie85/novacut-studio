@@ -55,7 +55,7 @@ harus(turbo.includes("BERJALAN BERSAMAAN render video") || turbo.includes("audio
 harus(exporter.includes("const RAM_BUDGET_MB = 2000;"), "anggaran RAM 1500 → 2000 MB (lebih banyak bagian paralel)");
 
 console.log("(5) anti-beku tetap terpasang (pengaman, tak mengubah perilaku normal):");
-harus(exporter.includes("const BATAS_MS = 15 * 60_000;"), "tunggu poster Mivo maks 15 mnt → lanjut poster lokal (dulu 6 JAM = diam total)");
+harus(exporter.includes("const BATAS_MS = 3 * 60_000;"), "tunggu poster Mivo maks 3 mnt → lanjut poster lokal (v1.0.84 — dulu 15 mnt/6 JAM = tunda mulai render)");
 harus(exporter.includes("const PREP_STALL_MS = 15 * 60_000;"), "watchdog persiapan 15 mnt");
 harus(exporter.includes("const macetFilm = new Map"), "mesin macet berulang ≥3 → film diserahkan cepat");
 harus(turbo.includes("STALL_MS") && fast.includes("STALL_MS"), "watchdog mandiri di Turbo & kilat");

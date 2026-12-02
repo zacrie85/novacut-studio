@@ -1443,7 +1443,12 @@ export async function runBatchExport(assetIds: string[]) {
      * Tombol Stop membatalkan penantian. */
     const tungguPosterAI = async (job: BatchJob, jid: string): Promise<string | undefined> => {
       const t0 = Date.now();
-      const BATAS_MS = 15 * 60_000; // v1.0.81: 6 jam → 15 menit
+      // v1.0.81: 6 jam → 15 menit; v1.0.84: 15 mnt → 3 MNT — keluhan pengguna:
+      // "menunggu 20-30 menitan sebelum jalan... ini kan tidak pakai cover,
+      // harusnya langsung jalan" — poster AI yang macet TIDAK BOLEH menua
+      // persiapan; 3 mnt cukup utk poster sehat, lebih → poster lokal & lanjut
+      // (poster AI bisa diulang belakangan dgn tombol cover).
+      const BATAS_MS = 3 * 60_000;
       for (;;) {
         if (batchCtl.stopReq || prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)");
         kemajuanPrep(jid);
@@ -1452,15 +1457,15 @@ export async function runBatchExport(assetIds: string[]) {
         if (id && as?.aiMade) return id;
         const lewat = Date.now() - t0;
         if (lewat > BATAS_MS) {
-          markJob(jid, { label: "Poster Mivo tidak siap 15 mnt — lanjut dgn poster lokal" });
-          useEditor.getState().patchExportState({ label: `${job.title} — poster Mivo tidak siap 15 mnt, lanjut dgn poster lokal...` });
-          return id; // v1.0.81: serah ke fallback lokal — batch LANJUT, bukan diam berjam-jam
+          markJob(jid, { label: "Poster Mivo tidak siap 3 mnt — lanjut dgn poster lokal" });
+          useEditor.getState().patchExportState({ label: `${job.title} — poster Mivo tidak siap 3 mnt, lanjut dgn poster lokal (render langsung jalan)...` });
+          return id; // serah ke fallback lokal — batch LANJUT, bukan diam berlama-lama
         }
         const sisaMenit = Math.max(1, Math.ceil((BATAS_MS - lewat) / 60_000));
         const err = (kesalahanPosterAI() || "poster AI gagal").slice(0, 70);
-        markJob(jid, { label: `Mivo belum siap (${err}) — tunggu poster (sisa ~${sisaMenit} mnt), coba lagi 60 dtk...` });
+        markJob(jid, { label: `Mivo belum siap (${err}) — tunggu poster (sisa ~${sisaMenit} mnt), coba lagi 30 dtk...` });
         useEditor.getState().patchExportState({ label: `${job.title} — menunggu poster Mivo (sisa ~${sisaMenit} mnt): ${err}` });
-        for (let s = 0; s < 60 && !batchCtl.stopReq; s++) await sleep(1000);
+        for (let s = 0; s < 30 && !batchCtl.stopReq; s++) await sleep(1000);
       }
     };
 
@@ -1741,6 +1746,7 @@ export async function runBatchExport(assetIds: string[]) {
         markJob(jid, { label: "Memeriksa file yang sudah ada..." });
         kemajuanPrep(jid);
         const have: { i: number; size: number; path?: string }[] = [];
+        let statLewatBeruntun = 0; // v1.0.84: stat timeout beruntun = drive tujuan mati
         for (let i = 0; i < ranges.length; i++) {
           const nm = `${slugify(job.title)}-${slugify(partLabel(pl.labelStyle, i + 1, ranges.length, true))}${ext}`;
           markJob(jid, { label: `Memeriksa file ${i + 1}/${ranges.length}...` });
@@ -1750,11 +1756,23 @@ export async function runBatchExport(assetIds: string[]) {
             cekLewat = true; // anggaran cek habis — jangan biarkan batch diam
             break;
           }
-          const sz = await Promise.race([
-            fileSizeInDir(direct.dir, nm),
-            new Promise<number>((res) => setTimeout(() => res(-1), Math.min(CEK_FILE_MS, sisaCek))),
+          const hasil = await Promise.race([
+            fileSizeInDir(direct.dir, nm).then((v) => ({ v, lewat: false })),
+            new Promise<{ v: number; lewat: boolean }>((res) => setTimeout(() => res({ v: -1, lewat: true }), Math.min(CEK_FILE_MS, sisaCek))),
           ]);
-          if (sz >= 1024) have.push({ i, size: sz, path: `${direct.dir}/${nm}` });
+          if (hasil.lewat) {
+            // v1.0.84: 3 file beruntun tak ter-cek = drive mati/salah — sisa cek
+            // DIBUANG sekarang (dulu tetap cek 1-per-1 sampai anggaran habis =
+            // 3 mnt terbuang PER FILM di drive setengah mati)
+            statLewatBeruntun++;
+            if (statLewatBeruntun >= 3) {
+              cekLewat = true;
+              break;
+            }
+          } else {
+            statLewatBeruntun = 0;
+            if (hasil.v >= 1024) have.push({ i, size: hasil.v, path: `${direct.dir}/${nm}` });
+          }
         }
         if (cekLewat) markJob(jid, { label: "Cek file lama — render ulang semua bagian..." });
         kemajuanPrep(jid);
@@ -1795,8 +1813,21 @@ export async function runBatchExport(assetIds: string[]) {
       if (pl.smartSplit && ranges.length > 1) {
         markJob(jid, { label: "Mencari jeda sunyi (audio)..." });
         kemajuanPrep(jid);
+        // v1.0.84: decode audio se-film DIBATASI 2 MNT — keluhan pengguna:
+        // "menunggu 20-30 menitan sebelum jalan" — fetch+decodeAudioData film
+        // episode 1-2 jam (1-2 GB) bisa puluhan menit & menahan bagian pertama
+        // TANPA batas. Lewat batas → pembagian rata biasa, render LANGSUNG jalan
+        // (jeda sunyi kualitas tambahan — tidak layak menua batch 30 mnt).
+        let timerAudio: ReturnType<typeof setTimeout> | null = null;
         try {
-          const asrc = await audio.get(job.asset.id, job.asset.url);
+          const asrc = await Promise.race([
+            audio.get(job.asset.id, job.asset.url),
+            new Promise<never>((_, rej) => {
+              timerAudio = setTimeout(() => rej(new Error("audio lambat lebih 2 menit")), 2 * 60_000);
+            }),
+          ]);
+          clearTimeout(timerAudio);
+          timerAudio = null;
           kemajuanPrep(jid);
           const sr = asrc.sampleRate || 48000;
           if (asrc.mono && asrc.mono.length > sr) {
@@ -1805,7 +1836,9 @@ export async function runBatchExport(assetIds: string[]) {
             ranges = adjustRangesToSilence(ranges, asrc.mono, sr, clip.speed, asrc.mono.length / sr, clip.inPoint);
           }
         } catch {
-          /* analisis gagal — pakai pembagian rata biasa */
+          clearTimeout(timerAudio ?? undefined);
+          markJob(jid, { label: "Audio lambat — pakai pembagian rata, langsung render..." }); // v1.0.84
+          /* analisis gagal/lambat — pakai pembagian rata biasa */
         }
       }
       if (prepBatal.has(jid)) throw new Error("Menyiapkan macet lebih 15 menit tanpa kemajuan (watchdog persiapan)");

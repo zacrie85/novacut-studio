@@ -20,10 +20,10 @@ const harus = (kondisi, pesan) => {
 };
 
 console.log("(1) statis — tunggu poster Mivo dibatasi (bukan 6 jam):");
-harus(ex.includes("const BATAS_MS = 15 * 60_000; // v1.0.81: 6 jam → 15 menit"), "batas tunggu poster 15 MENIT (dulu 6 JAM)");
+harus(ex.includes("const BATAS_MS = 3 * 60_000;"), "batas tunggu poster 3 MENIT (v1.0.84 — dulu 15 mnt, asalnya 6 JAM)");
 harus(!ex.includes("6 * 3600_000"), "batas lama 6 jam sudah HILANG");
 harus(ex.includes("sisa ~${sisaMenit} mnt"), "status sisa menit tampil selama menunggu");
-harus(ex.includes("poster Mivo tidak siap 15 mnt, lanjut dgn poster lokal"), "lewat batas → LANJUT dgn poster lokal (batch pasti jalan)");
+harus(ex.includes("poster Mivo tidak siap 3 mnt, lanjut dgn poster lokal"), "lewat batas → LANJUT dgn poster lokal (batch pasti jalan, v1.0.84)");
 harus((ex.match(/patchExportState\(\{ label: `\$\{job\.title\} — menunggu poster Mivo/g) || []).length >= 1, "bar kemajuan utama menampilkan status menunggu poster (bukan diam tanpa info)");
 
 console.log("(2) statis — watchdog persiapan (prep tidak bisa macet selamanya):");

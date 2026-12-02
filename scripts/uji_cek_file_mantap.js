@@ -29,7 +29,8 @@ const harus = (kondisi, pesan) => {
 console.log("(1) renderer — cek file resume dibatasi waktu & terlihat bergerak:");
 harus(exporter.includes("const CEK_FILE_MS = 10_000;"), "batas 10 dtk PER FILE (stat menggantung tak bisa membekukan prep)");
 harus(exporter.includes("const CEK_TOTAL_MS = 3 * 60_000;"), "anggaran total 3 mnt PER FILM untuk seluruh cek");
-harus(/Promise\.race\(\[\s*fileSizeInDir\(direct\.dir, nm\),/.test(exporter), "fileSizeInDir di-race dgn timer — hang → dianggap file tak ada");
+harus(/Promise\.race\(\[\s*fileSizeInDir\(direct\.dir, nm\)\.then/.test(exporter), "fileSizeInDir di-race dgn timer — hang → dianggap file tak ada");
+harus(exporter.includes("statLewatBeruntun++") && exporter.includes("if (statLewatBeruntun >= 3) {"), "v1.0.84: 3 stat timeout beruntun = drive mati → cek langsung ditinggalkan (tak buang 3 mnt/film)");
 harus(exporter.includes("markJob(jid, { label: `Memeriksa file ${i + 1}/${ranges.length}...` })"), "label per file: pengguna melihat file ke-berapa sedang dicek");
 harus((exporter.match(/kemajuanPrep\(jid\); \/\/ v1\.0\.83: liveness per file/g) || []).length === 1, "kemajuanPrep DI DALAM loop per file — watchdog 15 mnt tidak salah menembak cek lambat");
 harus(exporter.includes("cekLewat = true; // anggaran cek habis — jangan biarkan batch diam") && exporter.includes('"Cek file lama — render ulang semua bagian..."'), "anggaran habis → cek dihentikan, SEMUA bagian dirender ulang, batch pasti jalan");
@@ -40,7 +41,8 @@ harus(/fs:stat-file[\s\S]{0,600}?Promise\.race\(\[\s*fs\.promises\.stat/.test(ma
 harus(/stat timeout/.test(mainCjs), "timeout → catch → { ok:false } (bagian dirender ulang, bukan salah lewat)");
 
 console.log("(3) versi tampil di layar — build lama langsung terlihat:");
-harus(versi.includes('export const VERSI = "1.0.83";') && pkg.version === "1.0.83", "versi.ts = package.json = 1.0.83 (satu sumber)");
+const vV = (versi.match(/export const VERSI = "([^"]+)";/) || [])[1];
+harus(!!vV && vV === pkg.version, `versi.ts = package.json = ${vV || "?"} (satu sumber, dinamis)`);
 harus(simple.includes("MERENDER... (${LABEL_VERSI})") && playlist.includes("MERENDER... (${LABEL_VERSI})") && exportPanel.includes("MERENDER... (${LABEL_VERSI})"), "3 banner render (Sederhana, Playlist, Pro) menampilkan versi");
 harus(simple.includes('from "../../lib/versi"') && playlist.includes('from "../../../lib/versi"') && exportPanel.includes('from "../../../lib/versi"'), "import LABEL_VERSI benar di 3 komponen");
 
