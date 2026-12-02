@@ -5,6 +5,7 @@
 // Tiap video punya baris progres sendiri saat render paralel berjalan.
 
 import { useState } from "react";
+import { LABEL_VERSI } from "../../../lib/versi";
 import { ArrowLeft, CheckCircle2, Download, FolderOpen, GripVertical, ListVideo, Loader2, Rocket, Sparkles, Trash2, Video, Zap, SlidersHorizontal, Type, X, SkipForward, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -79,7 +80,7 @@ export function PlaylistExportPanel() {
         onClick={() => void runBatchExport(videos.map((v) => v.id))}
       >
         {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-        {running ? "MERENDER..." : `Export & Split Semua (${videos.length})`}
+        {running ? `MERENDER... (${LABEL_VERSI})` : `Export & Split Semua (${videos.length})`}
       </Button>
 
       {/* progres per video (render paralel) */}

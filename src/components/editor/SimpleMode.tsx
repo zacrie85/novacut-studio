@@ -6,6 +6,7 @@
 // Semua fitur tetap tersedia di Mode Pro (tombol kanan atas).
 
 import { useEffect, useRef, useState } from "react";
+import { LABEL_VERSI } from "../../lib/versi";
 import { ArrowLeft, ArrowRight, Brush, CheckCircle2, Download, FolderOpen, FolderSearch, Image as ImageIcon, Loader2, Rocket, Scissors, SkipForward, Sparkles, Square, Upload, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -628,7 +629,7 @@ export function SimpleMode() {
                 }}
               >
                 {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Rocket className="h-5 w-5" />}
-                {running ? "MERENDER..." : `Mulai Export (${estParts > selected.length ? `±${estParts} video` : `${selected.length} video`})`}
+                {running ? `MERENDER... (${LABEL_VERSI})` : `Mulai Export (${estParts > selected.length ? `±${estParts} video` : `${selected.length} video`})`}
               </Button>
 
               {/* progres per video */}

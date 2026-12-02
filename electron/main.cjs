@@ -154,12 +154,19 @@ function registerFSIpc() {
   // ===== v1.0.16: RESUME BATCH, NOTIFIKASI & AUTO-SHUTDOWN =====
   // Cek ukuran file di folder hasil — untuk melewatkan bagian yang SUDAH
   // lengkap (lanjutkan batch yang terputus listrik / aplikasi ditutup).
+  // v1.0.83: stat dibatasi 8 dtk — drive tujuan mati/USB lepas/antivirus
+  // mengunci bisa membuat fs.stat menggantung bertahun-menit di Windows →
+  // seluruh prep batch beku ("Memeriksa file yang sudah ada..." diam 30 mnt).
+  // Lewat batas → dianggap file tak ada (bagian dirender ulang), batch jalan.
   ipcMain.handle("fs:stat-file", async (_event, payload) => {
     try {
       const dir = typeof payload?.dir === "string" ? payload.dir : "";
       const name = safeFileName(payload?.name);
       if (!dir || !name) return { ok: false };
-      const st = await fs.promises.stat(path.join(dir, name));
+      const st = await Promise.race([
+        fs.promises.stat(path.join(dir, name)),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("stat timeout")), 8000)),
+      ]);
       return { ok: true, size: st.size, path: path.join(dir, name) };
     } catch {
       return { ok: false };

@@ -1725,14 +1725,38 @@ export async function runBatchExport(assetIds: string[]) {
       // SEBELUM analisis berat (cover/subtitle AI) =====
       if (direct && pl.skipExisting !== false && fast) {
         const ext = fast.ext;
+        // v1.0.83: CEK FILE TIDAK BOLEH MENGGANTUNG BATCH — laporan pengguna:
+        // "sudah jalan 30 menit tapi tidak ada yang bergerak", semua video diam
+        // di "Memeriksa file yang sudah ada..." → satu fs.stat yang menggantung
+        // (drive D: mati/USB lepas/antivirus mengunci) membekukan prep SELURUH
+        // film. 3 lapis: (1) batas 10 dtk PER FILE — lewat → anggap file tak
+        // ada (bagian dirender ulang, bukan salah lewat); (2) anggaran total
+        // 3 mnt PER FILM — habis → cek dihentikan, SEMUA bagian dirender ulang,
+        // batch pasti jalan; (3) kemajuanPrep + label per file — watchdog 15
+        // mnt melihat liveness & pengguna melihat file ke-berapa sedang dicek.
+        const CEK_FILE_MS = 10_000;
+        const CEK_TOTAL_MS = 3 * 60_000;
+        const cekMulai = Date.now();
+        let cekLewat = false;
         markJob(jid, { label: "Memeriksa file yang sudah ada..." });
         kemajuanPrep(jid);
         const have: { i: number; size: number; path?: string }[] = [];
         for (let i = 0; i < ranges.length; i++) {
           const nm = `${slugify(job.title)}-${slugify(partLabel(pl.labelStyle, i + 1, ranges.length, true))}${ext}`;
-          const sz = await fileSizeInDir(direct.dir, nm);
+          markJob(jid, { label: `Memeriksa file ${i + 1}/${ranges.length}...` });
+          kemajuanPrep(jid); // v1.0.83: liveness per file utk watchdog persiapan
+          const sisaCek = CEK_TOTAL_MS - (Date.now() - cekMulai);
+          if (sisaCek <= 0) {
+            cekLewat = true; // anggaran cek habis — jangan biarkan batch diam
+            break;
+          }
+          const sz = await Promise.race([
+            fileSizeInDir(direct.dir, nm),
+            new Promise<number>((res) => setTimeout(() => res(-1), Math.min(CEK_FILE_MS, sisaCek))),
+          ]);
           if (sz >= 1024) have.push({ i, size: sz, path: `${direct.dir}/${nm}` });
         }
+        if (cekLewat) markJob(jid, { label: "Cek file lama — render ulang semua bagian..." });
         kemajuanPrep(jid);
         const addResult = (h: { i: number; size: number; path?: string }) => {
           useEditor.getState().addExportResult({

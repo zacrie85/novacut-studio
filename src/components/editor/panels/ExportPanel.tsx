@@ -3,6 +3,7 @@
 // NOVACUT Studio - Panel Export (timeline): Export Saja & Export & Split + hasil
 
 import { useEffect, useState } from "react";
+import { LABEL_VERSI } from "../../../lib/versi";
 import { CheckCircle2, Download, FileDown, Film, FolderOpen, FolderSearch, Loader2, Scissors, Trash2, X, Brush } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -265,7 +266,7 @@ export function ExportPanel() {
         onClick={() => void runExport()}
       >
         {ex.running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
-        {ex.running ? "MERENDER..." : settings.mode === "single" ? "EXPORT VIDEO" : `EXPORT & SPLIT (${estParts} VIDEO)`}
+        {ex.running ? `MERENDER... (${LABEL_VERSI})` : settings.mode === "single" ? "EXPORT VIDEO" : `EXPORT & SPLIT (${estParts} VIDEO)`}
       </Button>
       {ex.running && (
         <div className="space-y-1">
