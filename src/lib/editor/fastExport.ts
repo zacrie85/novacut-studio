@@ -49,6 +49,13 @@ export interface FastSupport {
 
 let supportCache: Promise<FastSupport | null> | null = null;
 
+/** v1.1.0: PERAWATAN — reset probe dukungan codec (diprobe ulang saat render berikutnya) */
+export function bersihkanDukunganMesin(): string {
+  if (!supportCache) return "sudah bersih";
+  supportCache = null;
+  return "probe dukungan codec dibebaskan";
+}
+
 /** Cek dukungan WebCodecs sekali per sesi; null = tidak didukung -> fallback jalur lama */
 export function fastSupported(): Promise<FastSupport | null> {
   if (!supportCache) supportCache = probe();
@@ -302,6 +309,8 @@ export interface FastExportOptions {
    * Bila decode audio sumber gagal dan tidak ada kontributor audio → LEMPAR error
    * alih-alih diam-diam meng-encode heganya murni (video bisu yang tampak sukses). */
   requireAudio?: boolean;
+  /** v1.1.0: mode "tanpaSuara" — render video TANPA trek audio (video bisu) */
+  tanpaAudio?: boolean;
   /** v1.0.77: sinyal abort (tombol Lewati/Stop di panel export) */
   signal?: { aborted: boolean };
 }
@@ -773,7 +782,7 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
         muxer = new Mp4Muxer({
           target: new Mp4StreamTarget({ onData: flusher.onData, chunked: true, chunkSize: DISK_CHUNK }),
           video: { codec: support.videoMuxCodec, width: w, height: h, frameRate: fps },
-          ...(support.audioCodec ? { audio: { codec: support.audioCodec === "mp4a.40.2" ? ("aac" as const) : ("opus" as const), numberOfChannels: 2, sampleRate: 48000 } } : {}),
+          ...(support.audioCodec && !opts.tanpaAudio ? { audio: { codec: support.audioCodec === "mp4a.40.2" ? ("aac" as const) : ("opus" as const), numberOfChannels: 2, sampleRate: 48000 } } : {}),
           fastStart: false,
         });
         diskFlush = flusher;
@@ -783,7 +792,7 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
         muxer = new Mp4Muxer({
           target,
           video: { codec: support.videoMuxCodec, width: w, height: h, frameRate: fps },
-          ...(support.audioCodec ? { audio: { codec: support.audioCodec === "mp4a.40.2" ? ("aac" as const) : ("opus" as const), numberOfChannels: 2, sampleRate: 48000 } } : {}),
+          ...(support.audioCodec && !opts.tanpaAudio ? { audio: { codec: support.audioCodec === "mp4a.40.2" ? ("aac" as const) : ("opus" as const), numberOfChannels: 2, sampleRate: 48000 } } : {}),
           fastStart: "in-memory",
         });
         targetRef = target;
@@ -795,7 +804,7 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
         muxer = new WebmMuxer({
           target: new WebmStreamTarget({ onData: flusher.onData, chunked: true, chunkSize: DISK_CHUNK }),
           video: { codec: "V_VP9", width: w, height: h, frameRate: fps },
-          ...(support.audioCodec ? { audio: { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 } } : {}),
+          ...(support.audioCodec && !opts.tanpaAudio ? { audio: { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 } } : {}),
         });
         diskFlush = flusher;
         targetRef = null;
@@ -804,7 +813,7 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
         muxer = new WebmMuxer({
           target,
           video: { codec: "V_VP9", width: w, height: h, frameRate: fps },
-          ...(support.audioCodec ? { audio: { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 } } : {}),
+          ...(support.audioCodec && !opts.tanpaAudio ? { audio: { codec: "A_OPUS", numberOfChannels: 2, sampleRate: 48000 } } : {}),
         });
         targetRef = target;
       }
@@ -817,7 +826,7 @@ export async function exportRangeFast(opts: FastExportOptions): Promise<FastExpo
     const localCache = !opts.audioCache;
     const decodeCache = opts.audioCache ?? new AudioDecodeCache(new OfflineAudioContext(1, 1, 48000));
     bersihkanAudio = localCache ? () => decodeCache.dispose() : null; // v1.0.77
-    if (support.audioCodec) {
+    if (support.audioCodec && !opts.tanpaAudio) {
       opts.onStage?.("Memproses audio...");
       await encodeAudioRange(muxer, support.audioCodec, opts, decodeCache, rs, guard);
     }

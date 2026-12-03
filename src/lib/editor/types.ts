@@ -270,6 +270,13 @@ export interface PlaylistExportConfig {
    * maksimal (1080p terbaik) / pas (v1.0.60: TOTAL split ≈ file asli, bagi rata) /
    * pasSetengah (v1.0.60: TOTAL split ≈ ½ file asli, bagi rata) */
   quality?: "cepat" | "ringan" | "tajam" | "maksimal" | "pas" | "pasSetengah";
+  /** v1.1.0: MODE EXPORT — "split" = export & split (bawaan); "tanpaSplit" = export saja,
+   * 1 file utuh tanpa potong; "mp3" = export suara saja (MP3 per bagian); "tanpaSuara" =
+   * export video saja tanpa suara (video bisu) */
+  modeExport?: "split" | "tanpaSplit" | "mp3" | "tanpaSuara";
+  /** v1.1.0: BOOSTER — render lebih cepat: core CPU lebih banyak, RAM anggaran 2×,
+   * GPU dedicate dipakai otomatis (NVIDIA / AMD Radeon / Intel Arc via prefer-hardware) */
+  booster?: boolean;
   /** v1.0.16: geser titik potong ke jeda sunyi audio — klip tidak motong kalimat */
   smartSplit?: boolean;
   /** v1.0.16: lanjutkan batch terputus — lewati bagian yang filenya sudah ada di folder hasil */

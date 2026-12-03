@@ -4,7 +4,7 @@
 // dan di Mode Sederhana langkah 2). Seksi berjudul yang bisa dilipat agar rapi.
 
 import { useRef, useState } from "react";
-import { Bookmark, BookmarkPlus, Bot, Captions, ChevronDown, Cpu, Monitor, Save, Type, X } from "lucide-react";
+import { Bookmark, BookmarkPlus, Bot, Captions, ChevronDown, Cpu, Film, Monitor, Rocket, Save, Type, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,6 +41,14 @@ export function PlaylistSettingsForm({ showSave = true, hideTitleScreen = false 
   const { toast } = useToast();
   const desktop = isDesktopFS();
   const setPl = (p: Partial<PlaylistExportConfig>) => useEditor.getState().setPlaylistExport(p);
+  // v1.1.0: jumlah core CPU — untuk teks tombol Booster
+  const coreCpu = typeof navigator !== "undefined" && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
+  const MODE_LABEL: Record<NonNullable<PlaylistExportConfig["modeExport"]>, string> = {
+    split: "export & split",
+    tanpaSplit: "export saja",
+    mp3: "suara saja",
+    tanpaSuara: "tanpa suara",
+  };
   const contohJudul = useEditor((s) => s.assets.filter((a) => a.type === "video")[0]?.name.replace(/\.[^.]+$/, "")) || "Nama Video";
 
   // ===== v1.0.30: SUBTITLE MANUAL dari file (.srt/.vtt) — menu Teks =====
@@ -121,6 +129,39 @@ export function PlaylistSettingsForm({ showSave = true, hideTitleScreen = false 
             <BookmarkPlus className="h-3.5 w-3.5" /> Simpan
           </Button>
         </div>
+      </Section>
+
+      {/* ===== v1.1.0: MODE EXPORT — 4 pilihan cara menghasilkan file ===== */}
+      <Section icon={<Film className="h-4 w-4" />} title="Mode Export" hint={MODE_LABEL[pl.modeExport ?? "split"]} defaultOpen>
+        <p className="text-[11px] leading-relaxed text-gray-500">Pilih BENTUK hasil yang diinginkan sebelum memasukkan video:</p>
+        <div className="grid grid-cols-2 gap-1.5">
+          {([
+            ["split", "Export & Split", "dipotong per bagian (bawaan)"],
+            ["tanpaSplit", "Export Saja", "1 file utuh — tanpa split"],
+            ["mp3", "Suara Saja (MP3)", "audio .mp3 — tanpa video"],
+            ["tanpaSuara", "Video Tanpa Suara", "video bisu — tanpa audio"],
+          ] as const).map(([val, lab, sub]) => (
+            <button
+              key={val}
+              onClick={() => setPl({ modeExport: val })}
+              className={`rounded-lg border px-2 py-2 text-left text-xs font-semibold transition ${(pl.modeExport ?? "split") === val ? "border-blue-500/70 bg-blue-500/15 text-blue-300" : "border-white/10 bg-white/[0.03] text-gray-400 hover:border-white/25"}`}
+            >
+              {lab}
+              <span className="block text-[10px] font-normal text-gray-500">{sub}</span>
+            </button>
+          ))}
+        </div>
+        {(pl.modeExport ?? "split") === "mp3" && (
+          <p className="text-[11px] leading-relaxed text-amber-400/90">
+            ✓ Mode MP3: video TIDAK dirender — hanya suara yang di-encode jadi .mp3 (kualitas 192 kbps) per bagian. Cover, teks &amp; subtitle dilewati; proses jauh lebih cepat.
+          </p>
+        )}
+        {(pl.modeExport ?? "split") === "tanpaSplit" && (
+          <p className="text-[11px] leading-relaxed text-emerald-400/90">✓ Export Saja: setiap video menjadi 1 file utuh tanpa potongan — jumlah bagian di bawah diabaikan.</p>
+        )}
+        {(pl.modeExport ?? "split") === "tanpaSuara" && (
+          <p className="text-[11px] leading-relaxed text-emerald-400/90">✓ Tanpa Suara: video dirender normal (cover, teks, subtitle tetap) tetapi TANPA trek audio — hasilnya video bisu.</p>
+        )}
       </Section>
 
       {/* ===== TEKS DI VIDEO ===== */}
@@ -279,6 +320,17 @@ export function PlaylistSettingsForm({ showSave = true, hideTitleScreen = false 
             hint="Khusus Video utuh: 1.00x = video utuh seperti biasa (ada bar hitam). Perbesar zoom untuk membuat video tampil lebih BESAR, lalu geser KIRI/KANAN/ATAS/BAWAH untuk memilih bagian video mana yang terlihat. Tombol ISI FRAME = perbesar otomatis sampai bar hitam hilang."
           />
         )}
+      </Section>
+
+      {/* ===== v1.1.0: BOOSTER RENDER ===== */}
+      <Section icon={<Rocket className="h-4 w-4" />} title="Booster Render" hint={pl.booster ? "AKTIF 🚀" : "mati"}>
+        <div className="flex items-center justify-between gap-3">
+          <Label className="text-xs leading-snug text-gray-300">🚀 Booster — render lebih cepat</Label>
+          <Switch checked={!!pl.booster} onCheckedChange={(v) => setPl({ booster: v })} className="data-[state=checked]:bg-emerald-500" />
+        </div>
+        <p className="text-[11px] leading-relaxed text-gray-500">
+          Saat aktif: bagian dirender BERSAMAAN mengikuti core CPU (terdeteksi <b className="text-gray-400">{coreCpu} core</b>, maks 8 — mengabaikan setelan paralel di bawah), anggaran RAM 2× (3 GB), persiapan antar-video 3 sekaligus, dan kartu grafis DEDICATE (NVIDIA / AMD Radeon / Intel Arc) dipakai otomatis. Di PC lemah mesin bisa panas — matikan bila render tidak stabil.
+        </p>
       </Section>
 
       {/* ===== RENDER PARALEL ===== */}

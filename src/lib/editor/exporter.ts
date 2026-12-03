@@ -13,6 +13,8 @@ import { engine } from "./engine";
 import { adjustRangesToSilence, exportRangeFast, fastSupported, AudioDecodeCache } from "./fastExport";
 import { ensureAppFonts } from "./fonts";
 import { fileSizeInDir, isDesktopFS, notifyDesktop, saveBlobToDir, shutdownPC } from "./fsBridge";
+import { catatUrlBlob, cabutSemuaUrlBlob } from "./blobRegistry";
+import { exportMp3Range } from "./mp3Export";
 import { normalizeEnhance } from "./playlistExport";
 import { posisiPartEfektif } from "./textStyle";
 import { dimsFor, useEditor, totalDuration } from "./store";
@@ -681,6 +683,7 @@ async function blobResult(blob: Blob | null, name: string, part: number, total: 
     }
   }
   const url = savedPath || !blob ? "" : URL.createObjectURL(blob);
+  if (url) catatUrlBlob(url); // v1.1.0: dilacak — Perawatan bisa mencabut semua
   useEditor.getState().addExportResult({ id: uid("exp"), name, url, size: size ?? blob?.size ?? 0, part, total, duration, savedPath });
   if (!savedPath && url) triggerDownload(url, name);
 }
@@ -1246,6 +1249,36 @@ async function pickFrameTimes(sourceAsset: MediaAsset | undefined): Promise<numb
  * tidak membuat ulang cover (dulu tiap bagian buat baru = ratusan gambar di RAM) */
 const batchCoverCache = new Map<string, MediaAsset>();
 
+// ===== v1.1.0: PERAWATAN APLIKASI — fungsi bersih-bersih (dipanggil panel Perawatan) =====
+/** Bersihkan cache cover batch — asset gambar cover/thumbnail di memori. */
+export function bersihkanCacheCoverBatch(): string {
+  const n = batchCoverCache.size;
+  batchCoverCache.clear();
+  return n ? `${n} asset cover dibebaskan` : "sudah bersih";
+}
+/** Bersihkan status mesin: probe format rekaman + AudioContext bunyi "ting". */
+export function bersihkanStatusMesin(): string {
+  let n = 0;
+  if (cachedFormat) {
+    cachedFormat = null;
+    n++;
+  }
+  if (chimeCtx) {
+    try {
+      void chimeCtx.close();
+    } catch {
+      /* sudah tertutup */
+    }
+    chimeCtx = null;
+    n++;
+  }
+  return n ? `${n} status mesin dibebaskan` : "sudah bersih";
+}
+/** Cabut SEMUA URL blob hasil export (unduhan browser) — memori renderer bebas. */
+export function bersihkanUrlBlobExport(): number {
+  return cabutSemuaUrlBlob();
+}
+
 function coverCacheKey(a: MediaAsset | undefined, ft?: number): string {
   const st = useEditor.getState();
   // v1.0.33: gaya cover ikut kunci — dulu cover cache gaya lama bisa dipakai
@@ -1307,7 +1340,7 @@ export async function runBatchExport(assetIds: string[]) {
   // (layar judul mati) → video berikutnya LANGSUNG diproses bersamaan seperti
   // permintaan pengguna: "bisa langsung ke video selanjutnya jika di pengaturan
   // nya dia tidak memerlukan video cover".
-  const perluCover = pl.showTitleScreen !== false;
+  const perluCover = pl.modeExport !== "mp3" && pl.showTitleScreen !== false;
   const mivoUrut = prefsAI?.provider === "mivo" && perluCover;
   if (mivoUrut) {
     const sisa = Math.max(0, Math.round(Number(pl.gateSisa ?? 3)));
@@ -1317,6 +1350,23 @@ export async function runBatchExport(assetIds: string[]) {
           ? `Mode MIVO: poster video berikutnya sudah mulai dibuat saat video sekarang tersisa ${sisa} bagian terakhir (cover tak tertukar — prep tetap satu per satu)...`
           : "Mode MIVO: poster tiap video dibuat berurutan di studio Mivo — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split (cover tak tertukar)...",
     });
+  }
+  // v1.1.0: label awal sesuai mode export & booster — pengguna langsung tahu
+  // mode mana yang sedang berjalan (export utuh / MP3 / tanpa suara / split)
+  {
+    const modeLbl =
+      pl.modeExport === "mp3"
+        ? "SUARA SAJA (MP3) — video tidak dirender, audio di-encode per bagian"
+        : pl.modeExport === "tanpaSplit"
+          ? "EXPORT SAJA — 1 file utuh per video, tanpa split"
+          : pl.modeExport === "tanpaSuara"
+            ? "VIDEO TANPA SUARA — video dirender tanpa trek audio"
+            : null;
+    if (modeLbl || pl.booster) {
+      useEditor.getState().patchExportState({
+        label: `${modeLbl ? `Mode ${modeLbl}` : "Export & Split"}${pl.booster ? " · 🚀 BOOSTER (paralel lebih banyak · RAM 2× · GPU dedicate)" : ""} — menyiapkan batch...`,
+      });
+    }
   }
   // v1.0.77: aktifkan tombol manual (Lewati / Stop) — dibersihkan di finally
   batchCtl.stopReq = false;
@@ -1435,7 +1485,8 @@ export async function runBatchExport(assetIds: string[]) {
      * giliran render masing-masing video, dengan status jelas di barisnya */
     const prepJob = async (job: BatchJob, jid: string) => {
       if (job.prepped) return;
-      if (pl.showTitleScreen) {
+      // v1.1.0: mode MP3 — cover & subtitle TIDAK dibutuhkan (tidak ada video) → prep langsung audio saja
+      if (pl.showTitleScreen && pl.modeExport !== "mp3") {
         if (useEditor.getState().cover.mode === "manual") {
           markJob(jid, { label: "Menyiapkan cover..." });
           job.coverAssetId = await ensureSharedCover(job.asset);
@@ -1460,7 +1511,7 @@ export async function runBatchExport(assetIds: string[]) {
         job.subs = manualSubsForJob(job, pl.subFileName, pl.subCues, jobs.length === 1);
         if (job.subs.length) markJob(jid, { label: `Subtitle file: ${pl.subFileName} (${job.subs.length} baris)` });
       }
-      if (pl.autoSub && !job.subs.length) {
+      if (pl.autoSub && pl.modeExport !== "mp3" && !job.subs.length) {
         await (subChain = subChain.then(async () => {
           if (job.subs.length) return;
           try {
@@ -1559,6 +1610,9 @@ export async function runBatchExport(assetIds: string[]) {
 
     const rangesFor = (clip: Clip) => {
       const D = clip.duration;
+      // v1.1.0: MODE "tanpaSplit" — export saja: SATU file utuh per video,
+      // setelan jumlah/durasi bagian DIABAIKAN (permintaan pengguna)
+      if (pl.modeExport === "tanpaSplit") return [{ start: 0, end: D }];
       return s.mode === "single" ? [{ start: 0, end: D }] : splitRanges(D, s.splitBy, s.parts, s.partSeconds);
     };
 
@@ -1666,8 +1720,9 @@ export async function runBatchExport(assetIds: string[]) {
       segDone.set(vi, done);
       // ===== v1.0.16: RESUME BATCH — bagian yang filenya sudah ada dilewati
       // SEBELUM analisis berat (cover/subtitle AI) =====
-      if (direct && pl.skipExisting !== false && fast) {
-        const ext = fast.ext;
+      if (direct && pl.skipExisting !== false && (pl.modeExport === "mp3" || fast)) {
+        // v1.1.0: mode MP3 — nama file yang diperiksa berekstensi .mp3
+        const ext = pl.modeExport === "mp3" ? ".mp3" : fast.ext;
         markJob(jid, { label: "Memeriksa file yang sudah ada..." });
         const have: { i: number; size: number; path?: string }[] = [];
         for (let i = 0; i < ranges.length; i++) {
@@ -1771,6 +1826,31 @@ export async function runBatchExport(assetIds: string[]) {
           batchTotal: jobs.length,
         });
         markJob(jid, { label: total > 1 ? partTxt : "Merender..." });
+        // v1.1.0: MODE "mp3" — export suara saja: TANPA cover/thumbnail/render
+        // video. PCM audio film (didekode di prep) dipotong per rentang dan
+        // di-encode MP3 — proses jauh lebih cepat dari render video.
+        if (pl.modeExport === "mp3") {
+          markJob(jid, { label: total > 1 ? `${partTxt} — MP3` : "Export suara (MP3)..." });
+          const audioSrc = await pr.audio.get(job.asset.id, job.asset.url);
+          const resMp3 = await exportMp3Range({
+            mono: audioSrc.mono ?? new Float32Array(0),
+            sampleRate: audioSrc.sampleRate,
+            start: r.start,
+            end: r.end,
+            onProgress: (p) => {
+              const frac = ((segDone.get(vi)?.size ?? 0) + p) / total;
+              jobProgress[vi] = frac;
+              tick(() => {
+                report();
+                markJob(jid, { progress: frac });
+              }, p >= 1);
+            },
+            signal: sig,
+          });
+          await blobResult(resMp3.blob, `${slugify(job.title)}-${slugify(partTxt)}${resMp3.ext}`, i + 1, total, resMp3.duration, undefined, resMp3.size);
+          markSegDone(vi, i, total);
+          return; // — bagian MP3 selesai: tidak ada render video utk bagian ini
+        }
         // cover bagian ini — asset LOKAL + CACHE (tanpa race store antar pekerja)
         let coverAssetId = job.coverAssetId;
         let assets = useEditor.getState().assets;
@@ -1873,6 +1953,8 @@ export async function runBatchExport(assetIds: string[]) {
               // keputusan copy vs re-encode audio sudah dibuat di prepFilm
               // (cek dukungan encoder AAC platform) — ikuti saja di sini
               audioCopy: pr.audioCopy,
+              // v1.1.0: mode "tanpaSuara" — video dirender TANPA trek audio
+              ...(pl.modeExport === "tanpaSuara" ? { tanpaAudio: true } : {}),
               ...(directSave ? { directSave } : {}),
               audioCache: pr.audio,
               onProgress,
@@ -1891,10 +1973,10 @@ export async function runBatchExport(assetIds: string[]) {
             if (e instanceof Error && e.message.includes("Audio sumber gagal")) throw e;
             // Turbo gagal untuk bagian ini — mesin kilat lama mengerjakan bagian ini
             console.warn(`Turbo gagal (${partTxt}) — pakai mesin kilat lama:`, e);
-            res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });
+            res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(pl.modeExport === "tanpaSuara" ? { tanpaAudio: true } : {}), ...(directSave ? { directSave } : {}), onProgress, signal: sig });
           }
         } else {
-          res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(directSave ? { directSave } : {}), onProgress, signal: sig });
+          res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(pl.modeExport === "tanpaSuara" ? { tanpaAudio: true } : {}), ...(directSave ? { directSave } : {}), onProgress, signal: sig });
         }
         await blobResult(res.blob, `${slugify(job.title)}-${slugify(partTxt)}${res.ext}`, i + 1, total, proj.duration, res.savedPath, res.size);
         // v1.0.71: file *-thumb.jpg TIDAK lagi ditulis ke folder hasil split
@@ -1923,7 +2005,13 @@ export async function runBatchExport(assetIds: string[]) {
      * segmen (maks sesuai setelan PARALEL pengguna, clamp 1-5, & anggaran RAM ~1,5 GB).
      * v1.0.77: + tombol manual LEWATI video ini & STOP seluruh render. */
     const runTurboQueue = async (): Promise<number> => {
-      const RAM_BUDGET_MB = 1500;
+      // v1.1.0: BOOSTER — permintaan pengguna: tombol utk mempercepat render.
+      // Core CPU lebih banyak (hardwareConcurrency), anggaran RAM 2×, prep paralel
+      // 3, dan GPU dedicate otomatis — kedua mesin sudah "prefer-hardware"
+      // (NVIDIA / AMD Radeon / Intel Arc dipilih WebCodecs bila ada).
+      const BOOSTER = pl.booster === true;
+      const coreCpu = typeof navigator !== "undefined" && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4;
+      const RAM_BUDGET_MB = BOOSTER ? 3000 : 1500;
       // v1.0.24: hormati setelan PARALEL pengguna (dulu selalu 5 paksa dan setelan
       // tidak pernah dipakai — makin besar paralel makin banyak dekoder aktif)
       // v1.0.66: penyedia Mivo → prep antar-video 1 (poster tiap video dibuat di
@@ -1933,8 +2021,9 @@ export async function runBatchExport(assetIds: string[]) {
       // MAX_CONC kini TIDAK lagi dipaksa 1 saat Mivo. Poster tiap video tetap aman
       // karena prep antar-video tetap BERURUTAN (PREP_CONC 1 saat Mivo) dan semua
       // bagian 1 video memakai job.coverAssetId yang sama.
-      const MAX_CONC = Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));
-      const PREP_CONC = mivoUrut ? 1 : Math.min(2, Math.max(1, jobs.length));
+      // v1.1.0: BOOSTER — bagian paralel mengikuti core CPU (maks 8), bukan setelan 1-5
+      const MAX_CONC = BOOSTER ? Math.max(2, Math.min(8, coreCpu - 1)) : Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));
+      const PREP_CONC = mivoUrut ? 1 : BOOSTER ? Math.min(3, Math.max(1, jobs.length)) : Math.min(2, Math.max(1, jobs.length));
       // v1.0.75: GERBANG URUT MIVO — prep film N+1 (poster cover di studio Mivo)
       // hanya boleh mulai setelah bagian-bagian film N hampir selesai.
       // (Akar gerbang v1.0.75: dulu poster video berikutnya dibuat selama video berjalan

@@ -30,6 +30,28 @@ const pipelineCache = new Map<string, unknown>();
 
 let transformersMod: Promise<Record<string, unknown> | null> | null = null;
 
+/** v1.1.0: PERAWATAN — buang pipeline whisper & modul AI dari memori.
+ * Cache disk model (Cache Storage browser) ikut dibuang agar ruang penyimpanan
+ * bebas; model diunduh ulang otomatis hanya saat Subtitle AI dipakai lagi. */
+export async function bersihkanModelSubtitle(): Promise<string> {
+  const n = pipelineCache.size;
+  pipelineCache.clear();
+  transformersMod = null;
+  let disk = 0;
+  try {
+    const keys = await caches.keys();
+    for (const k of keys) {
+      if (k.includes("transformers") || k.includes("huggingface") || k.includes("whisper")) {
+        await caches.delete(k);
+        disk++;
+      }
+    }
+  } catch {
+    /* Cache API tidak tersedia — hanya memori yang dibebaskan */
+  }
+  return `pipeline AI: ${n} dibebaskan${disk ? ` · cache model disk: ${disk} dibuang` : " · cache disk tidak ada"}`;
+}
+
 /** muat modul transformers.js secara dinamis (tidak membebani bundle utama) */
 export async function loadTransformers(): Promise<Record<string, unknown> | null> {
   if (!transformersMod) {

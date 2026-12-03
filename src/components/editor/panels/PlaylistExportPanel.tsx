@@ -15,6 +15,7 @@ import { isDesktopFS, openInFolder } from "@/lib/editor/fsBridge";
 import { requestApplyTarget } from "../ApplyTargetSwitch";
 import { useToast } from "@/hooks/use-toast";
 import { PlaylistSettingsForm } from "./PlaylistSettingsForm";
+import { VERSI_LABEL } from "@/lib/versi";
 import { TrimControls } from "../TrimControls";
 import { WatermarkControls } from "../WatermarkControls";
 
@@ -79,7 +80,7 @@ export function PlaylistExportPanel() {
         onClick={() => void runBatchExport(videos.map((v) => v.id))}
       >
         {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-        {running ? "MERENDER..." : `Export & Split Semua (${videos.length})`}
+        {running ? `MERENDER... (${VERSI_LABEL})` : `Export & Split Semua (${videos.length}) · ${VERSI_LABEL}`}
       </Button>
 
       {/* progres per video (render paralel) */}

@@ -57,6 +57,9 @@ export const PLAYLIST_EXPORT_DEFAULTS: PlaylistExportConfig = {
   subLevel: "ringan",
   parallel: 3,
   quality: "cepat",
+  // v1.1.0: mode export (export & split bawaan) + booster render
+  modeExport: "split",
+  booster: false,
   smartSplit: false,
   skipExisting: true,
   soundDone: true,
@@ -95,6 +98,9 @@ export function loadPlaylistExportConfig(): PlaylistExportConfig {
       wmOpacity: clampNum(parsed.wmOpacity, 2, 100, 65),
       wmTint: typeof parsed.wmTint === "string" && /^#[0-9a-fA-F]{3,8}$/.test(parsed.wmTint) ? parsed.wmTint : "#ffffff",
       wmTintAmt: clampNum(parsed.wmTintAmt, 0, 100, 0),
+      // v1.1.0: mode export & booster dinormalisasi (aman dari data lama/rusak)
+      modeExport: (["split", "tanpaSplit", "mp3", "tanpaSuara"] as const).includes(parsed.modeExport as never) ? parsed.modeExport! : "split",
+      booster: parsed.booster === true,
       cfgVersion: CFG_VERSION,
     };
     if ((parsed.cfgVersion ?? 0) < 4) {

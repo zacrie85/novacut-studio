@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld("novacutFS", {
   fileSize: (path) => ipcRenderer.invoke("fs:file-size", { path }).then((r) => (r && r.ok ? Number(r.size) || 0 : -1)),
   // v1.0.16: notifikasi Windows (tampil walau jendela diminimalkan)
   notify: (title, body) => ipcRenderer.invoke("app:notify", { title, body }),
+  // v1.1.0: PERAWATAN — lokasi folder NOVACUT-Mivo + bersihkan file >24 jam
+  mivoDir: () => ipcRenderer.invoke("fs:mivo-dir").then((r) => (r && r.ok ? String(r.path || "") : "")),
+  bersihkanFolder: (dir, maxAgeMs) => ipcRenderer.invoke("fs:bersihkan-folder", { dir, maxAgeMs }),
   // v1.0.16: matikan PC otomatis setelah batch selesai (jeda 60 detik)
   shutdownPC: () => ipcRenderer.invoke("app:shutdown"),
 });

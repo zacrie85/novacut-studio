@@ -4,7 +4,7 @@
 // Tiga mode tampilan: Layar Sambutan → Mode Sederhana (wizard) / Mode Pro (timeline).
 
 import { useEffect, useState } from "react";
-import { Clapperboard, Film, ListVideo, Music, RectangleHorizontal, RectangleVertical, Rocket, Scissors, SlidersHorizontal, Type, Wand2, Wrench, Zap, Keyboard, Sparkles } from "lucide-react";
+import { Clapperboard, Film, HeartPulse, ListVideo, Music, RectangleHorizontal, RectangleVertical, Rocket, Scissors, SlidersHorizontal, Type, Wand2, Wrench, Zap, Keyboard, Sparkles } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -26,7 +26,9 @@ import { SimpleMode } from "./SimpleMode";
 import { totalDuration, useEditor } from "@/lib/editor/store";
 import { fmtTime } from "@/lib/editor/constants";
 import { engine } from "@/lib/editor/engine";
-import { loadPlaylistExportConfig } from "@/lib/editor/playlistExport";
+import { loadPlaylistExportConfig, savePlaylistExportConfig } from "@/lib/editor/playlistExport";
+import { loadExportSettings, saveExportSettings } from "@/lib/editor/setelanApp";
+import { PanelPerawatan } from "./PanelPerawatan";
 import { applyTextStyleToStore } from "@/lib/editor/textStyle";
 import { ensureAppFonts } from "@/lib/editor/fonts";
 import { loadLastUiMode, saveUiMode, welcomeSkipped } from "@/lib/editor/uiPrefs";
@@ -45,6 +47,8 @@ export function EditorShell() {
   const [leftTab, setLeftTab] = useState("media");
   const [rightTab, setRightTab] = useState("klip");
   const uiMode = useEditor((s) => s.uiMode);
+  // v1.1.0: panel Perawatan Aplikasi (bersih-bersih cache + laporan RAM)
+  const [perawatanOpen, setPerawatanOpen] = useState(false);
   const project = useEditor((s) => s.project);
   const clips = useEditor((s) => s.clips);
   const selectedClipId = useEditor((s) => s.selectedClipId);
@@ -65,13 +69,36 @@ export function EditorShell() {
 
   // pulihkan setelan tersimpan saat aplikasi dibuka: menu Playlist Export + gaya
   // tulisan (ukuran huruf & font) + muat font sinematik bundel (offline)
+  // v1.1.0: setelan export timeline (Mode Pro) IKUT dipulihkan — semua setelan
+  // yang pernah dipakai langsung diterapkan, pengguna tinggal memasukkan video.
   useEffect(() => {
     useEditor.getState().setPlaylistExport(loadPlaylistExportConfig());
+    useEditor.getState().setExportSettings(loadExportSettings(useEditor.getState().exportSettings));
     applyTextStyleToStore(useEditor.getState().setTexts);
     void ensureAppFonts().then(() => {
       // render ulang preview setelah font siap agar teks memakai font asli
       window.dispatchEvent(new CustomEvent("novacut:fonts-ready"));
     });
+  }, []);
+
+  // v1.1.0 FITUR: SIMPAN OTOMATIS SEMUA PENGATURAN — tanpa tombol. Setiap kali
+  // setelan playlist atau export berubah (setPlaylistExport/setExportSettings),
+  // simpan ke localStorage otomatis (jeda 250 ms agar mengetik lancar). Saat
+  // aplikasi dibuka lagi, semuanya sudah diterapkan otomatis (efek di atas).
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const simpan = (fn: () => void) => {
+      if (t) clearTimeout(t);
+      t = setTimeout(fn, 250);
+    };
+    const unsub = useEditor.subscribe((st, prev) => {
+      if (st.playlistExport !== prev.playlistExport) simpan(() => savePlaylistExportConfig(st.playlistExport));
+      if (st.exportSettings !== prev.exportSettings) simpan(() => saveExportSettings(st.exportSettings));
+    });
+    return () => {
+      unsub();
+      if (t) clearTimeout(t);
+    };
   }, []);
 
   // lompat ke panel tertentu (dipakai tombol pintas di menu Playlist:
@@ -258,6 +285,15 @@ export function EditorShell() {
           </div>
 
           <div className="ml-auto flex items-center gap-2">
+            {/* v1.1.0: tombol PERAWATAN APLIKASI — bersihkan cache & file sampah */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="sm" variant="outline" className="h-8 gap-1.5 border-white/10 bg-white/[0.04] text-[11px] font-semibold text-gray-200 hover:bg-white/[0.08]" onClick={() => setPerawatanOpen(true)}>
+                  <HeartPulse className="h-3.5 w-3.5 text-emerald-400" /> Perawatan
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="text-xs">Bersihkan cache &amp; file sampah + laporan RAM</TooltipContent>
+            </Tooltip>
             <Badge variant="outline" className="hidden border-white/10 bg-white/[0.04] font-mono text-[10px] text-gray-400 sm:inline-flex">
               {clips.length} klip · {fmtTime(duration)}
             </Badge>
@@ -343,6 +379,8 @@ export function EditorShell() {
           <span className="ml-auto">Klik 2x klip gambar/teks/audio = tarik otomatis sampai akhir video</span>
         </div>
       </div>
+      {/* v1.1.0: panel Perawatan Aplikasi (Mode Sederhana & Pro) */}
+      <PanelPerawatan open={perawatanOpen} onOpenChange={setPerawatanOpen} />
     </TooltipProvider>
   );
 }

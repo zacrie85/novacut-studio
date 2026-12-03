@@ -68,7 +68,7 @@ const exp = fs.readFileSync("src/lib/editor/exporter.ts", "utf8");
 harus(exp.includes("const mivoUrut = prefsAI?.provider === \"mivo\" && perluCover;"), "penyedia Mivo terdeteksi di runBatchExport — gerbang hanya bila cover memang perlu dibuat (v1.0.77: tanpa cover → video berikutnya langsung diproses)");
 // v1.0.71: prep antar-video tetap BERURUTAN utk Mivo (poster tidak tertukar), tetapi
 // bagian split 1 video sumber dirender PARALEL lagi (MAX_CONC tidak dipaksa 1)
-harus(exp.includes("const MAX_CONC = Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));"), "MAX_CONC PARALEL utk semua penyedia — 3 bagian split 1 video sumber dirender bersamaan (v1.0.71)");
+harus(exp.includes("const MAX_CONC = BOOSTER ? Math.max(2, Math.min(8, coreCpu - 1)) : Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));"), "MAX_CONC PARALEL utk semua penyedia — 3 bagian split 1 video sumber dirender bersamaan (v1.0.71; v1.1.0: booster = core CPU maks 8)");
 harus(exp.includes("const PREP_CONC = mivoUrut ? 1 :"), "PREP antar-video tetap BERURUTAN saat Mivo (poster tidak tertukar antar video)");
 harus(exp.includes("Jeda 3 dtk — memberi waktu poster Mivo video sebelumnya"), "jeda 3 dtk antar video (permintaan pengguna)");
 

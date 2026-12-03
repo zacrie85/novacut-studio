@@ -74,6 +74,13 @@ export function releaseTurboParse(url: string) {
   turboParse.delete(url);
 }
 
+/** v1.1.0: PERAWATAN — buang SEMUA cache analisis MP4 (decoder info di memori) */
+export function bersihkanTurboParse(): string {
+  const n = turboParse.size;
+  turboParse.clear();
+  return n ? `${n} analisis MP4 dibebaskan` : "sudah bersih";
+}
+
 export interface TurboCheck {
   ok: boolean;
   reason?: string;
@@ -340,6 +347,8 @@ export interface TurboSegmentOptions {
   onStage?: (label: string) => void;
   /** v1.0.17: label tahap audio (utk UI) */
   audioCopy?: boolean;
+  /** v1.1.0: mode "tanpaSuara" — render video TANPA trek audio (video bisu) */
+  tanpaAudio?: boolean;
   /** v1.0.77: sinyal abort (tombol Lewati/Stop di panel export) */
   signal?: TurboAbortSignal;
 }
@@ -405,15 +414,19 @@ export async function exportSegmentTurbo(opts: TurboSegmentOptions): Promise<Tur
   // tombol Lewati-Stop → file parsial dikosongkan (tidak menggantung korup)
   try {
     // ==== muxer (MP4) ====
-    const useCopy = !!opts.audioCopy && !!atr;
+    // v1.1.0: tanpaAudio → TANPA trek audio sama sekali (video bisu): stream-copy
+    // dan encode audio keduanya dilewati, muxer MP4 dibuat tanpa audio.
+    const useCopy = !!opts.audioCopy && !!atr && !opts.tanpaAudio;
     let muxer: Mp4Muxer<Mp4Target | Mp4StreamTarget>;
     let targetRef: Mp4Target | null = null;
     let diskFlush: { onData: (data: Uint8Array, position: number) => void; flush: () => Promise<void> } | null = null;
-    const audioMux = useCopy && atr
-      ? { codec: "aac" as const, numberOfChannels: clamp(atr.channels || 2, 1, 8), sampleRate: atr.sampleRate }
-      : support.audioCodec
-        ? { codec: (support.audioCodec === "mp4a.40.2" ? "aac" : "opus") as "aac" | "opus", numberOfChannels: 2, sampleRate: 48000 }
-        : null;
+    const audioMux = opts.tanpaAudio
+      ? null
+      : useCopy && atr
+        ? { codec: "aac" as const, numberOfChannels: clamp(atr.channels || 2, 1, 8), sampleRate: atr.sampleRate }
+        : support.audioCodec
+          ? { codec: (support.audioCodec === "mp4a.40.2" ? "aac" : "opus") as "aac" | "opus", numberOfChannels: 2, sampleRate: 48000 }
+          : null;
     if (writer) {
       const flusher = new DiskWriteChain(writer);
       muxer = new Mp4Muxer({

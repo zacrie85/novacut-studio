@@ -178,6 +178,52 @@ function registerFSIpc() {
     }
   });
 
+  // ===== v1.1.0: PERAWATAN APLIKASI =====
+  // Lokasi folder kerja NOVACUT-Mivo (posters referensi & hasil harvest Mivo)
+  ipcMain.handle("fs:mivo-dir", async () => {
+    try {
+      return { ok: true, path: mivoDir() };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+  });
+  // Bersihkan file sampah LEBAR >24 jam di sebuah folder aplikasi (bawaan:
+  // Documents/NOVACUT-Mivo). HANYA file biasa — folder & file terkunci dilewati.
+  // Return { ok, hapus, byte } utk laporan RAM/pembersihan di panel Perawatan.
+  ipcMain.handle("fs:bersihkan-folder", async (_event, payload) => {
+    try {
+      const dir = typeof payload?.dir === "string" ? payload.dir : "";
+      const maxAgeMs = Math.max(60_000, Number(payload?.maxAgeMs) || 24 * 60 * 60 * 1000);
+      if (!dir) return { ok: false, error: "Folder tidak valid" };
+      let ents = [];
+      try {
+        ents = await fs.promises.readdir(dir, { withFileTypes: true });
+      } catch {
+        return { ok: true, hapus: 0, byte: 0, catatan: "folder belum ada" };
+      }
+      const batas = Date.now() - maxAgeMs;
+      let hapus = 0;
+      let byte = 0;
+      for (const ent of ents) {
+        if (!ent.isFile()) continue;
+        const p = path.join(dir, ent.name);
+        try {
+          const st = await fs.promises.stat(p);
+          if (st.mtimeMs < batas) {
+            byte += st.size;
+            await fs.promises.unlink(p);
+            hapus++;
+          }
+        } catch {
+          /* file terkunci (dipakai proses lain) — dilewati */
+        }
+      }
+      return { ok: true, hapus, byte };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+  });
+
   // Notifikasi Windows — tampil walau jendela NOVACUT diminimalkan, jadi user
   // yang menjalankan batch semalaman tahu kapan batch selesai.
   ipcMain.handle("app:notify", async (_event, payload) => {

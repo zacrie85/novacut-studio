@@ -6,7 +6,7 @@
 // Semua fitur tetap tersedia di Mode Pro (tombol kanan atas).
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CheckCircle2, Download, FolderOpen, FolderSearch, Image as ImageIcon, Loader2, Rocket, Scissors, SkipForward, Sparkles, Square, Upload, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Download, FolderOpen, FolderSearch, HeartPulse, Image as ImageIcon, Loader2, Rocket, Scissors, SkipForward, Sparkles, Square, Upload, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,6 +24,8 @@ import { forgetExportDir, isDesktopFS, loadSavedExportDir, openInFolder, pickExp
 import { saveUiMode } from "@/lib/editor/uiPrefs";
 import { useToast } from "@/hooks/use-toast";
 import { PlaylistSettingsForm } from "./panels/PlaylistSettingsForm";
+import { PanelPerawatan } from "./PanelPerawatan";
+import { VERSI_LABEL } from "@/lib/versi";
 import { TextStyleSettings } from "./panels/TextStyleSettings";
 import { TrimControls } from "./TrimControls";
 import { WatermarkControls } from "./WatermarkControls";
@@ -55,6 +57,8 @@ function StepBar({ step }: { step: number }) {
 
 export function SimpleMode() {
   const [step, setStep] = useState(1);
+  // v1.1.0: panel Perawatan Aplikasi (bersih-bersih cache + laporan RAM)
+  const [perawatanOpen, setPerawatanOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const assets = useEditor((s) => s.assets);
   const list = useEditor((s) => s.exportList);
@@ -219,10 +223,18 @@ export function SimpleMode() {
         <div className="mx-auto">
           <StepBar step={step} />
         </div>
-        <Button size="sm" variant="outline" className="h-8 gap-1.5 border-white/10 bg-white/[0.04] text-xs" onClick={() => { saveUiMode("pro"); useEditor.getState().setUiMode("pro"); }}>
-          <ArrowRight className="h-3.5 w-3.5" /> Mode Pro
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* v1.1.0: tombol PERAWATAN APLIKASI — bersihkan cache & file sampah */}
+          <Button size="sm" variant="outline" className="h-8 gap-1.5 border-white/10 bg-white/[0.04] text-xs" onClick={() => setPerawatanOpen(true)}>
+            <HeartPulse className="h-3.5 w-3.5 text-emerald-400" /> Perawatan
+          </Button>
+          <Button size="sm" variant="outline" className="h-8 gap-1.5 border-white/10 bg-white/[0.04] text-xs" onClick={() => { saveUiMode("pro"); useEditor.getState().setUiMode("pro"); }}>
+            <ArrowRight className="h-3.5 w-3.5" /> Mode Pro
+          </Button>
+        </div>
       </header>
+      {/* v1.1.0: panel Perawatan Aplikasi */}
+      <PanelPerawatan open={perawatanOpen} onOpenChange={setPerawatanOpen} />
 
       <div className="nova-scroll flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-4 py-6">
@@ -627,7 +639,7 @@ export function SimpleMode() {
                 }}
               >
                 {running ? <Loader2 className="h-5 w-5 animate-spin" /> : <Rocket className="h-5 w-5" />}
-                {running ? "MERENDER..." : `Mulai Export (${estParts > selected.length ? `±${estParts} video` : `${selected.length} video`})`}
+                {running ? `MERENDER... (${VERSI_LABEL})` : `Mulai Export (${estParts > selected.length ? `±${estParts} video` : `${selected.length} video`}) · ${VERSI_LABEL}`}
               </Button>
 
               {/* progres per video */}

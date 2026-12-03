@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { fmtSize, fmtTime, partLabel, slugify } from "@/lib/editor/constants";
 import { forgetExportDir, isDesktopFS, loadSavedExportDir, openInFolder, pickExportDir, rememberExportDir } from "@/lib/editor/fsBridge";
 import { totalDuration, useEditor } from "@/lib/editor/store";
+import { VERSI_LABEL } from "@/lib/versi";
 import { pickExportFormat, runExport, triggerDownload } from "@/lib/editor/exporter";
 import { modelSizeLabel } from "@/lib/editor/subtitles";
 
@@ -264,7 +265,7 @@ export function ExportPanel() {
         onClick={() => void runExport()}
       >
         {ex.running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Film className="h-4 w-4" />}
-        {ex.running ? "MERENDER..." : settings.mode === "single" ? "EXPORT VIDEO" : `EXPORT & SPLIT (${estParts} VIDEO)`}
+        {ex.running ? `MERENDER... (${VERSI_LABEL})` : settings.mode === "single" ? `EXPORT VIDEO · ${VERSI_LABEL}` : `EXPORT & SPLIT (${estParts} VIDEO) · ${VERSI_LABEL}`}
       </Button>
       {ex.running && (
         <div className="space-y-1">
