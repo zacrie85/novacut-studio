@@ -106,33 +106,16 @@ export function PlaylistSettingsForm({ showSave = true, hideTitleScreen = false 
 
   return (
     <div className="space-y-2.5">
-      {/* ===== PRESET SATU-KLIK (v1.0.16) ===== */}
-      <Section icon={<Bookmark className="h-4 w-4" />} title="Preset" hint={presets.length ? `${presets.length} tersimpan` : "satu klik"} defaultOpen>
-        <p className="text-[11px] leading-relaxed text-gray-500">Simpan SEMUA setelan (teks, rasio, kualitas, split, subtitle) di bawah satu nama — terapkan kapan saja dengan satu klik.</p>
-        {presets.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {presets.map((p) => (
-              <span key={p.name} className="inline-flex items-center gap-1 rounded-lg border border-blue-500/30 bg-blue-500/10 py-1 pl-2 pr-1 text-[11px] font-semibold text-blue-300">
-                <button className="max-w-[170px] truncate" onClick={() => applyPreset(p)} title={`Terapkan preset "${p.name}"`}>
-                  {p.name}
-                </button>
-                <button className="rounded p-0.5 text-blue-400/60 transition hover:bg-red-500/20 hover:text-red-400" onClick={() => removePreset(p.name)} aria-label={`Hapus preset ${p.name}`}>
-                  <X className="h-3 w-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-1.5">
-          <Input value={presetName} onChange={(e) => setPresetName(e.target.value)} placeholder="Nama preset (mis. Novel 8 Bagian)" className="h-8 flex-1 border-white/10 bg-white/[0.03] text-xs" />
-          <Button size="sm" className="h-8 shrink-0 gap-1 bg-blue-600 px-2.5 text-[11px] font-bold text-white hover:bg-blue-500" onClick={savePreset}>
-            <BookmarkPlus className="h-3.5 w-3.5" /> Simpan
-          </Button>
-        </div>
-      </Section>
+      {/* v1.1.0: catatan SIMPAN OTOMATIS — fitur tanpa tombol, harus terlihat */}
+      <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-3 py-2">
+        <span className="text-sm">💾</span>
+        <p className="text-[11px] leading-snug text-emerald-300/90">
+          Semua setelan di panel ini <b>TERSIMPAN OTOMATIS</b> — tidak perlu tombol simpan. Saat aplikasi dibuka lagi semuanya sudah terpasang: tinggal masukkan video &amp; render.
+        </p>
+      </div>
 
-      {/* ===== v1.1.0: MODE EXPORT — 4 pilihan cara menghasilkan file ===== */}
-      <Section icon={<Film className="h-4 w-4" />} title="Mode Export" hint={MODE_LABEL[pl.modeExport ?? "split"]} defaultOpen>
+      {/* ===== v1.1.0: MODE EXPORT — PALING ATAS & TERBUKA, 4 pilihan ===== */}
+      <Section icon={<Film className="h-4 w-4" />} title="1 · Mode Export" hint={MODE_LABEL[pl.modeExport ?? "split"]} defaultOpen>
         <p className="text-[11px] leading-relaxed text-gray-500">Pilih BENTUK hasil yang diinginkan sebelum memasukkan video:</p>
         <div className="grid grid-cols-2 gap-1.5">
           {([
@@ -162,6 +145,42 @@ export function PlaylistSettingsForm({ showSave = true, hideTitleScreen = false 
         {(pl.modeExport ?? "split") === "tanpaSuara" && (
           <p className="text-[11px] leading-relaxed text-emerald-400/90">✓ Tanpa Suara: video dirender normal (cover, teks, subtitle tetap) tetapi TANPA trek audio — hasilnya video bisu.</p>
         )}
+      </Section>
+
+      {/* ===== v1.1.0: BOOSTER RENDER — KEDUA & TERBUKA ===== */}
+      <Section icon={<Rocket className="h-4 w-4" />} title="2 · Booster Render" hint={pl.booster ? "AKTIF 🚀" : "mati"} defaultOpen>
+        <div className="flex items-center justify-between gap-3">
+          <Label className="text-xs leading-snug text-gray-300">🚀 Booster — render lebih cepat</Label>
+          <Switch checked={!!pl.booster} onCheckedChange={(v) => setPl({ booster: v })} className="data-[state=checked]:bg-emerald-500" />
+        </div>
+        <p className="text-[11px] leading-relaxed text-gray-500">
+          Saat aktif: bagian dirender BERSAMAAN mengikuti core CPU (terdeteksi <b className="text-gray-400">{coreCpu} core</b>, maks 8 — mengabaikan setelan paralel di bawah), anggaran RAM 2× (3 GB), persiapan antar-video 3 sekaligus, dan kartu grafis DEDICATE (NVIDIA / AMD Radeon / Intel Arc) dipakai otomatis. Di PC lemah mesin bisa panas — matikan bila render tidak stabil.
+        </p>
+      </Section>
+
+      {/* ===== PRESET SATU-KLIK (v1.0.16) ===== */}
+      <Section icon={<Bookmark className="h-4 w-4" />} title="Preset" hint={presets.length ? `${presets.length} tersimpan` : "satu klik"} defaultOpen>
+        <p className="text-[11px] leading-relaxed text-gray-500">Simpan SEMUA setelan (teks, rasio, kualitas, split, subtitle) di bawah satu nama — terapkan kapan saja dengan satu klik.</p>
+        {presets.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {presets.map((p) => (
+              <span key={p.name} className="inline-flex items-center gap-1 rounded-lg border border-blue-500/30 bg-blue-500/10 py-1 pl-2 pr-1 text-[11px] font-semibold text-blue-300">
+                <button className="max-w-[170px] truncate" onClick={() => applyPreset(p)} title={`Terapkan preset "${p.name}"`}>
+                  {p.name}
+                </button>
+                <button className="rounded p-0.5 text-blue-400/60 transition hover:bg-red-500/20 hover:text-red-400" onClick={() => removePreset(p.name)} aria-label={`Hapus preset ${p.name}`}>
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-1.5">
+          <Input value={presetName} onChange={(e) => setPresetName(e.target.value)} placeholder="Nama preset (mis. Novel 8 Bagian)" className="h-8 flex-1 border-white/10 bg-white/[0.03] text-xs" />
+          <Button size="sm" className="h-8 shrink-0 gap-1 bg-blue-600 px-2.5 text-[11px] font-bold text-white hover:bg-blue-500" onClick={savePreset}>
+            <BookmarkPlus className="h-3.5 w-3.5" /> Simpan
+          </Button>
+        </div>
       </Section>
 
       {/* ===== TEKS DI VIDEO ===== */}
@@ -320,17 +339,6 @@ export function PlaylistSettingsForm({ showSave = true, hideTitleScreen = false 
             hint="Khusus Video utuh: 1.00x = video utuh seperti biasa (ada bar hitam). Perbesar zoom untuk membuat video tampil lebih BESAR, lalu geser KIRI/KANAN/ATAS/BAWAH untuk memilih bagian video mana yang terlihat. Tombol ISI FRAME = perbesar otomatis sampai bar hitam hilang."
           />
         )}
-      </Section>
-
-      {/* ===== v1.1.0: BOOSTER RENDER ===== */}
-      <Section icon={<Rocket className="h-4 w-4" />} title="Booster Render" hint={pl.booster ? "AKTIF 🚀" : "mati"}>
-        <div className="flex items-center justify-between gap-3">
-          <Label className="text-xs leading-snug text-gray-300">🚀 Booster — render lebih cepat</Label>
-          <Switch checked={!!pl.booster} onCheckedChange={(v) => setPl({ booster: v })} className="data-[state=checked]:bg-emerald-500" />
-        </div>
-        <p className="text-[11px] leading-relaxed text-gray-500">
-          Saat aktif: bagian dirender BERSAMAAN mengikuti core CPU (terdeteksi <b className="text-gray-400">{coreCpu} core</b>, maks 8 — mengabaikan setelan paralel di bawah), anggaran RAM 2× (3 GB), persiapan antar-video 3 sekaligus, dan kartu grafis DEDICATE (NVIDIA / AMD Radeon / Intel Arc) dipakai otomatis. Di PC lemah mesin bisa panas — matikan bila render tidak stabil.
-        </p>
       </Section>
 
       {/* ===== RENDER PARALEL ===== */}

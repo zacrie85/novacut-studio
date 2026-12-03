@@ -629,6 +629,18 @@ export function SimpleMode() {
                 </div>
               )}
 
+              {/* v1.1.1: kartu PERAWATAN APLIKASI — mencolok di Mode Sederhana */}
+              <div className="flex items-center gap-3 rounded-xl border border-emerald-500/25 bg-card p-3.5">
+                <HeartPulse className="h-5 w-5 shrink-0 text-emerald-400" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-bold text-gray-200">Perawatan Aplikasi</div>
+                  <p className="text-[11px] leading-snug text-gray-500">Bersihkan cache &amp; file sampah agar tetap ringan + laporan RAM sebelum → sesudah (Mode Sederhana &amp; Pro tersedia).</p>
+                </div>
+                <Button size="sm" className="h-9 shrink-0 gap-1.5 bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-500" onClick={() => setPerawatanOpen(true)}>
+                  <HeartPulse className="h-3.5 w-3.5" /> Buka
+                </Button>
+              </div>
+
               {/* tombol mulai */}
               <Button
                 disabled={running || selected.length === 0}

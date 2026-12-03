@@ -1722,7 +1722,7 @@ export async function runBatchExport(assetIds: string[]) {
       // SEBELUM analisis berat (cover/subtitle AI) =====
       if (direct && pl.skipExisting !== false && (pl.modeExport === "mp3" || fast)) {
         // v1.1.0: mode MP3 — nama file yang diperiksa berekstensi .mp3
-        const ext = pl.modeExport === "mp3" ? ".mp3" : fast.ext;
+        const ext = pl.modeExport === "mp3" ? ".mp3" : (fast?.ext ?? ".mp4");
         markJob(jid, { label: "Memeriksa file yang sudah ada..." });
         const have: { i: number; size: number; path?: string }[] = [];
         for (let i = 0; i < ranges.length; i++) {

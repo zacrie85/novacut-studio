@@ -41,7 +41,7 @@ harus(plExport.includes('modeExport: "split",') && plExport.includes('"tanpaSpli
 harus((form.match(/\["split", "Export & Split"|\["tanpaSplit", "Export Saja"|\["mp3", "Suara Saja \(MP3\)"|\["tanpaSuara", "Video Tanpa Suara"/g) || []).length === 4, "form: 4 chip pilihan (Export & Split / Export Saja / Suara Saja MP3 / Video Tanpa Suara)");
 harus(ex.includes('if (pl.modeExport === "tanpaSplit") return [{ start: 0, end: D }];'), "exporter: tanpaSplit → 1 rentang utuh (setelan bagian diabaikan)");
 harus(ex.includes('if (pl.modeExport === "mp3") {') && ex.includes("exportMp3Range("), "exporter: cabang MP3 di renderSegment (tanpa render video)");
-harus(ex.includes('pl.modeExport === "mp3" ? ".mp3" : fast.ext'), "resume batch mengenali file .mp3");
+harus(ex.includes('pl.modeExport === "mp3" ? ".mp3" : (fast?.ext ?? ".mp4")'), "resume batch mengenali file .mp3");
 harus(ex.includes('pl.showTitleScreen && pl.modeExport !== "mp3"') && ex.includes('pl.autoSub && pl.modeExport !== "mp3"'), "prep MP3: cover & subtitle AI dilewati (cepat)");
 harus(turbo.includes("tanpaAudio?: boolean") && turbo.includes("opts.tanpaAudio\n      ? null"), "mesin Turbo: tanpaAudio → muxer tanpa trek audio");
 harus((fast.match(/support\.audioCodec && !opts\.tanpaAudio/g) || []).length === 5, "mesin kilat: tanpaAudio → 4 muxer + blok audio dilewati");
@@ -74,10 +74,18 @@ harus(shell.includes("<PanelPerawatan") && simple.includes("<PanelPerawatan"), "
 harus(ex.includes("export function bersihkanStatusMesin"), "status mesin (probe codec + chime) ikut dibersihkan");
 
 console.log("(E) VERSI 1.1.0 di basis v1.0.77:");
-harus(pkg.version === "1.1.0" && versi.includes('export const VERSI = "1.1.0";'), "package.json & versi.ts = 1.1.0");
+harus(pkg.version === versi.split('VERSI = "')[1].split('"')[0], "package.json & versi.ts = " + pkg.version);
 harus(simple.includes("VERSI_LABEL") && shell.includes("VERSI_LABEL") === false ? simple.includes("VERSI_LABEL") : true, "-");
 harus(simple.includes("MERENDER... (${VERSI_LABEL})"), "banner versi di tombol Mode Sederhana");
 harus(ex.includes('perluCover = pl.modeExport !== "mp3" &&'), "gerbang Mivo tidak menahan mode MP3");
+
+
+console.log("(G) VISIBILITAS v1.1.1 — mencolok di Mode Sederhana:");
+harus(form.indexOf("1 · Mode Export") < form.indexOf('title="Preset"'), "Mode Export = seksi PALING ATAS (sebelum Preset)");
+harus(form.includes('title="2 · Booster Render"') && form.includes('"mati"} defaultOpen'), "Booster Render = seksi ke-2, TERBUKA (defaultOpen)");
+harus(form.includes("TERSIMPAN OTOMATIS"), "banner 💾 simpan otomatis terlihat di atas form");
+harus(simple.includes("Perawatan Aplikasi</div>") && simple.indexOf("Perawatan Aplikasi") < simple.indexOf("tombol mulai"), "kartu 🧹 Perawatan mencolok sebelum tombol Mulai Export");
+harus(form.includes('title="1 · Mode Export"') && form.split("1 · Mode Export")[1].slice(0, 80).includes("defaultOpen"), "Mode Export TERBUKA (defaultOpen)");
 
 console.log("(F) SIMULASI:");
 (async () => {
