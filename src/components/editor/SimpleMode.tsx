@@ -319,7 +319,7 @@ export function SimpleMode() {
               </div>
               <PlaylistSettingsForm showSave={false} hideTitleScreen />
               <div className="rounded-xl border border-white/[0.07] bg-card p-3 text-[11px] leading-relaxed text-gray-500">
-                Mau pakai <b className="text-gray-300">efek sinematik, transisi, kecepatan, zoom</b> atau atur huruf lanjutan? Buka <b className="text-blue-400">Mode Pro</b> (kanan atas) → menu Efek / Klip / Teks, pilih target &quot;Video Playlist&quot;.
+                Mau <b className="text-gray-300">kamera virtual mengikuti wajah/subjek otomatis</b> di semua video? Aktifkan <b className="text-blue-400">AI SMART TRACK</b> di seksi &quot;Rasio &amp; Layar&quot; di atas — tersedia juga kebijakan <b className="text-gray-300">Pembicara aktif</b> / <b className="text-gray-300">Split 2 wajah</b>. Efek sinematik, transisi, kecepatan &amp; zoom per klip lanjutan: buka <b className="text-blue-400">Mode Pro</b> (kanan atas) → menu Efek / Klip / Teks, pilih target &quot;Video Playlist&quot;.
               </div>
               <div className="flex items-center justify-between pt-1">
                 <Button variant="outline" className="h-10 gap-2 border-white/10 bg-white/[0.04] text-sm" onClick={() => setStep(1)}>

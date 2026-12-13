@@ -17,7 +17,7 @@ import { deletePlaylistPreset, loadPlaylistPresets, savePlaylistExportConfig, sa
 import { isDesktopFS } from "@/lib/editor/fsBridge";
 import { modelSizeLabel } from "@/lib/editor/subtitles";
 import { parseSrtOrVtt } from "@/lib/editor/srtParse";
-import { PlaylistFramingControls } from "../FramingControls";
+import { PlaylistFramingControls, PlaylistAiTrackControls } from "../FramingControls";
 import { useToast } from "@/hooks/use-toast";
 import type { PlaylistExportConfig } from "@/lib/editor/types";
 
@@ -290,6 +290,9 @@ export function PlaylistSettingsForm({ showSave = true, hideTitleScreen = false 
             </SelectContent>
           </Select>
         </div>
+        {/* v1.1.4: AI SMART TRACK tampil SELALU — tidak lagi terbungkus syarat 9:16+fit
+            (AI mengikuti subjek independen dari zoom/geser; keluhan "tidak tampil di mode sederhana") */}
+        <PlaylistAiTrackControls />
         {/* v1.0.16: preset kualitas — resolusi & kepadatan bitrate. v1.0.27: preset
             "cepat" menjaga ukuran file ≤ ~50 MB (bitrate dihitung dari durasi). */}
         <div className="space-y-1">

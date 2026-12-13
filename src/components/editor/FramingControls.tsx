@@ -314,6 +314,65 @@ export function FramingControls({ target, className }: { target: "active" | "sel
   }
 }
 
+/** v1.1.4: AI SMART TRACK sebagai seksi mandiri — SELALU tampil di langkah "Atur"
+ * mode sederhana & panel playlist mode pro, TANPA syarat rasio 9:16/cara pas
+ * (AI mengikuti subjek secara independen dari zoom/geser manual; syarat 9:16+fit
+ * sebelumnya menyembunyikan tombol di 16:9/Isi penuh — keluhan pengguna). */
+export function PlaylistAiTrackControls({ className }: { className?: string }) {
+  const plState = useEditor((s) => s.playlistExport);
+  const firstVideo = useEditor((s) => s.assets.find((a) => a.type === "video"));
+  const en = normalizeEnhance(plState.enhance);
+  const patch = (p: Partial<PlaylistEnhance>) => useEditor.getState().setPlaylistExport({ enhance: { ...en, ...p } });
+
+  return (
+    <div className={cn("space-y-1.5 rounded-md border border-blue-500/20 bg-blue-500/[0.06] px-2 py-1.5", className)}>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          className={cn(
+            "flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[11px] font-semibold transition",
+            en.aiTrack ? "border-blue-400 bg-blue-500/30 text-blue-100" : "border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/25",
+          )}
+          onClick={() => patch({ aiTrack: !en.aiTrack })}
+          disabled={!firstVideo}
+          title="Setiap video dianalisa AI: kamera virtual mengikuti wajah/subjek otomatis"
+        >
+          <Sparkles className="h-3 w-3" />
+          {en.aiTrack ? "AI SMART TRACK: AKTIF" : "AI SMART TRACK"}
+        </button>
+        {en.aiTrack && (
+          <div className="flex items-center gap-1">
+            <button
+              className={cn(
+                "rounded border px-1.5 py-0.5 text-[10px] transition",
+                en.aiFocus !== "splitScreen" ? "border-blue-400 bg-blue-500/25 text-blue-100" : "border-white/10 text-gray-400 hover:border-blue-500/40",
+              )}
+              onClick={() => patch({ aiFocus: "activeSpeaker" })}
+              title="Satu kamera: selalu ikut wajah yang paling dominan"
+            >
+              Pembicara aktif
+            </button>
+            <button
+              className={cn(
+                "rounded border px-1.5 py-0.5 text-[10px] transition",
+                en.aiFocus === "splitScreen" ? "border-blue-400 bg-blue-500/25 text-blue-100" : "border-white/10 text-gray-400 hover:border-blue-500/40",
+              )}
+              onClick={() => patch({ aiFocus: "splitScreen" })}
+              title="Dua wajah berjauhan ditampilkan berdampingan atas-bawah"
+            >
+              Split 2 wajah
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="text-[10px] leading-relaxed text-gray-500">
+        {en.aiTrack
+          ? "Kurva dihitung otomatis per video saat export (0,5 sampel/dtk, batas 15 mnt/film) — gagal analisa jatuh ke crop statis. Zoom/geser manual diabaikan selama AI aktif."
+          : "Aktifkan agar kamera virtual mengikuti subjek di setiap video playlist — tanpa geser manual per video."}
+      </div>
+    </div>
+  );
+}
+
 /** Varian kadro untuk target "Video Playlist" — mengatur zoom & geser yang
  * diterapkan ke semua video hasil Export & Split langsung dari Playlist.
  * v1.0.20: judul & teks info bisa ditimpa lewat props agar pas konteks
@@ -359,52 +418,9 @@ export function PlaylistFramingControls({ className, title, hint }: { className?
         </div>
       </div>
 
-      {/* v1.1.3: AI SMART TRACK — kurva dihitung otomatis per video saat export */}
-      <div className="space-y-1.5 rounded-md border border-blue-500/20 bg-blue-500/[0.06] px-2 py-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <button
-            className={cn(
-              "flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[11px] font-semibold transition",
-              en.aiTrack ? "border-blue-400 bg-blue-500/30 text-blue-100" : "border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/25",
-            )}
-            onClick={() => patch({ aiTrack: !en.aiTrack })}
-            disabled={!firstVideo}
-            title="Setiap video dianalisa AI: kamera virtual mengikuti wajah/subjek otomatis"
-          >
-            <Sparkles className="h-3 w-3" />
-            {en.aiTrack ? "AI SMART TRACK: AKTIF" : "AI SMART TRACK"}
-          </button>
-          {en.aiTrack && (
-            <div className="flex items-center gap-1">
-              <button
-                className={cn(
-                  "rounded border px-1.5 py-0.5 text-[10px] transition",
-                  en.aiFocus !== "splitScreen" ? "border-blue-400 bg-blue-500/25 text-blue-100" : "border-white/10 text-gray-400 hover:border-blue-500/40",
-                )}
-                onClick={() => patch({ aiFocus: "activeSpeaker" })}
-                title="Satu kamera: selalu ikut wajah yang paling dominan"
-              >
-                Pembicara aktif
-              </button>
-              <button
-                className={cn(
-                  "rounded border px-1.5 py-0.5 text-[10px] transition",
-                  en.aiFocus === "splitScreen" ? "border-blue-400 bg-blue-500/25 text-blue-100" : "border-white/10 text-gray-400 hover:border-blue-500/40",
-                )}
-                onClick={() => patch({ aiFocus: "splitScreen" })}
-                title="Dua wajah berjauhan ditampilkan berdampingan atas-bawah"
-              >
-                Split 2 wajah
-              </button>
-            </div>
-          )}
-        </div>
-        <div className="text-[10px] leading-relaxed text-gray-500">
-          {en.aiTrack
-            ? "Kurva dihitung otomatis per video saat export (0,5 sampel/dtk, batas 15 mnt/film) — gagal analisa jatuh ke crop statis. Zoom/geser manual diabaikan selama AI aktif."
-            : "Aktifkan agar kamera virtual mengikuti subjek di setiap video playlist — tanpa geser manual per video."}
-        </div>
-      </div>
+      {/* v1.1.4: AI SMART TRACK TIDAK lagi di sini — seksi mandiri PlaylistAiTrackControls
+          dipasang di PlaylistSettingsForm (mode sederhana & pro) agar selalu tampil
+          tanpa syarat 9:16+fit dan tidak pernah dobel di satu layar */}
 
       <div className="flex items-center gap-3">
         {/* v1.0.21: pratinjau live di kiri — frame video + zoom & geser yang sedang disetel */}

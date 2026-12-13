@@ -129,6 +129,17 @@ harus(subjekTetapTengah, "subjek tetap di tengah layar sepanjang kurva (±1.5 px
 const Lstatis = aiFrameLayout(KURVA, { tMs: 99999, x: 960, y: 360 }, 1080, 1920);
 harus(dekat(Lstatis.dx + 960 * skala, 540, 1e-4), "ujung kurva (dijepit) juga tepat di tengah");
 
+console.log("(L) STATIS v1.1.4 — AI SMART TRACK tampil SELALU di mode sederhana (tanpa syarat 9:16+fit):");
+const fr4 = baca("src/components/editor/FramingControls.tsx");
+harus(fr4.includes("export function PlaylistAiTrackControls"), "komponen mandiri PlaylistAiTrackControls diekspor");
+harus(fr4.includes("patch({ aiTrack: !en.aiTrack })"), "seksi mandiri menulis setelan aiTrack tersimpan");
+const psf = baca("src/components/editor/panels/PlaylistSettingsForm.tsx");
+harus(psf.split("<PlaylistAiTrackControls").length - 1 === 1, "seksi AI dipasang TEPAT SEKALI di form setelan (tak dobel)");
+harus(!/pl\.ratio === "9:16" && pl\.fitMode === "fit" && \(\s*\n?\s*<PlaylistAiTrackControls/.test(psf), "seksi AI TIDAK terbungkus syarat 9:16+fit (16:9/Isi penuh pun tampil)");
+harus(fr4.includes("TIDAK lagi di sini"), "PlaylistFramingControls kembali zoom-only (tanpa AI dobel)");
+const sim = baca("src/components/editor/SimpleMode.tsx");
+harus(sim.includes("AI SMART TRACK"), "langkah 2 mode sederhana menyebut AI SMART TRACK di kotak info");
+
 console.log("(K) VERSI — package.json ↔ versi.ts:");
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const versi = baca("src/lib/versi.ts");
