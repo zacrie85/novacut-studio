@@ -22,7 +22,7 @@ const skipTests = args.includes("--skip-tests");
 const notesIdx = args.indexOf("--notes-file");
 const NOTES_FILE = notesIdx >= 0 ? args[notesIdx + 1] : null;
 const SUITES = [
-  "uji_antrean_mivo", "uji_bersihkan_judul", "uji_fit_judul",
+  "uji_antrean_mivo", "uji_bersihkan_judul", "uji_fit_judul", "uji_kamera_halus",
   "uji_fitur_v110", "uji_sidik_piksel", "uji_skrip_otomasi",
 ];
 
@@ -59,11 +59,11 @@ else console.log(`  (dry) package.json & versi.ts → ${VERSION}`);
 
 // 2) jalankan 9 suite uji regresi
 if (!skipTests) {
-  console.log("③ Jalankan 6 suite uji regresi...");
+  console.log("③ Jalankan 7 suite uji regresi (bun)...");
   for (const s of SUITES) {
     if (DRY) { console.log(`  (dry) node scripts/${s}.js`); continue; }
     try {
-      execSync(`node scripts/${s}.js`, { stdio: "pipe" });
+      execSync(`bun scripts/${s}.js`, { stdio: "pipe" });
       console.log(`  ✓ ${s}`);
     } catch {
       die(`Suite ${s} GAGAL — rilis dibatalkan (perbaiki dulu, jangan --skip-tests sembarangan).`);
