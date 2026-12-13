@@ -9,7 +9,7 @@ import { drawTitleFrame, frameTopExtraFrac, isCompositeFrame, saneFrameScale, sa
 import type { Clip, MediaAsset, TextData, Track } from "./types";
 import { drawWatermark } from "./watermark";
 import { aiCurveSaat, aiFrameLayout } from "./smartCrop/frameLayout";
-import { applyGradeTints, applyOverlays, applyTransition, clipTransform, drawCover, easeOut, framingLayout, gradeFilterString } from "./visual";
+import { applyGradeTints, applyOverlays, applyTransition, clipTransform, drawCover, easeOut, framingLayout, gradeFilterString, ZOOM_GAMBAR_MIN } from "./visual";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -818,8 +818,9 @@ class EditorEngine {
         const L = aiFrameLayout(ai, titik, w, h);
         ctx.drawImage(src, L.dx + tr.dx, L.dy + tr.dy, L.dw, L.dh);
       } else {
-        // kadro: zoom & geser per klip (zoom 1 = ukuran asli / utuh, tanpa zoom otomatis)
-        const layout = framingLayout(sw, sh, w, h, clip.zoom ?? 1);
+        // kadro: zoom & geser per klip (zoom 1 = ukuran asli / utuh, tanpa zoom otomatis).
+        // v1.1.5: gambar boleh diperkecil sampai ZOOM_GAMBAR_MIN; video tetap ≥1.
+        const layout = framingLayout(sw, sh, w, h, clip.zoom ?? 1, clip.kind === "image" ? ZOOM_GAMBAR_MIN : 1);
         const panX = Math.max(-1, Math.min(1, clip.panX ?? 0));
         const panY = Math.max(-1, Math.min(1, clip.panY ?? 0));
         const dx = (w - layout.dw) / 2 + panX * layout.overX + tr.dx;

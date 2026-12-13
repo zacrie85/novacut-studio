@@ -32,18 +32,26 @@ export function drawCover(
   ctx.globalAlpha = 1;
 }
 
+/** v1.1.5: zoom minimum klip GAMBAR di timeline — gambar boleh diperkecil jauh
+ * di bawah ukuran asli (overlay/logo/slide kecil di atas video); VIDEO tetap ≥1
+ * (1.00x = utuh). Dipakai store.setClipZoom, slider UI & mesin render sekaligus. */
+export const ZOOM_GAMBAR_MIN = 0.2;
+
 /**
  * Layout kadro (zoom & geser) untuk frame berukuran sw×sh ke kanvas w×h.
  * zoom 1 = ukuran asli (contain-fit): seluruh video terlihat utuh, TANPA zoom otomatis —
  * bar hitam muncul di sisi yang tidak terisi bila rasio sumber ≠ rasio frame.
  * Pengguna zoom manual (sampai 5x) untuk memperbesar; overX/overY = ruang geser tersedia.
+ * v1.1.5: minZoom bisa <1 utk gambar (ZOOM_GAMBAR_MIN); overX/overY = |dw-w|/2 —
+ * utk zoom≥1 nilainya PERSIS sama seperti dulu ((dw-w)/2 ≥ 0), utk zoom<1 kini >0
+ * sehingga gambar yang diperkecil tetap bisa digeser sampai tepi frame.
  */
-export function framingLayout(sw: number, sh: number, w: number, h: number, zoom: number): { base: number; dw: number; dh: number; overX: number; overY: number } {
-  const z = Math.max(1, Math.min(5, zoom || 1));
+export function framingLayout(sw: number, sh: number, w: number, h: number, zoom: number, minZoom = 1): { base: number; dw: number; dh: number; overX: number; overY: number } {
+  const z = Math.max(minZoom, Math.min(5, zoom || 1));
   const base = Math.min(w / Math.max(1, sw), h / Math.max(1, sh)) * z;
   const dw = sw * base;
   const dh = sh * base;
-  return { base, dw, dh, overX: Math.max(0, (dw - w) / 2), overY: Math.max(0, (dh - h) / 2) };
+  return { base, dw, dh, overX: Math.abs(dw - w) / 2, overY: Math.abs(dh - h) / 2 };
 }
 
 /** Zoom minimum agar sumber sw×sh mengisi penuh frame w×h (crop). Null bila dimensi tak diketahui. */

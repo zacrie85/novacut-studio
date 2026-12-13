@@ -24,7 +24,7 @@ const notesIdx = args.indexOf("--notes-file");
 const NOTES_FILE = notesIdx >= 0 ? args[notesIdx + 1] : null;
 const SUITES = [
   "uji_antrean_mivo", "uji_bersihkan_judul", "uji_fit_judul", "uji_kamera_halus",
-  "uji_ai_track", "uji_fitur_v110", "uji_sidik_piksel", "uji_skrip_otomasi",
+  "uji_ai_track", "uji_fitur_v110", "uji_sidik_piksel", "uji_skrip_otomasi", "uji_zoom_gambar",
 ];
 
 function sh(cmd, opts = {}) {

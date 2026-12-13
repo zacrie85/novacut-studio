@@ -10,7 +10,7 @@ import { Slider } from "@/components/ui/slider";
 import { normalizeEnhance } from "@/lib/editor/playlistExport";
 import { analisaFilmAi } from "@/lib/editor/smartCrop/runAnalysis";
 import { useEditor } from "@/lib/editor/store";
-import { fillZoomFor, framingLayout } from "@/lib/editor/visual";
+import { fillZoomFor, framingLayout, ZOOM_GAMBAR_MIN } from "@/lib/editor/visual";
 import type { MediaAsset, PlaylistEnhance } from "@/lib/editor/types";
 import { cn } from "@/lib/utils";
 
@@ -172,6 +172,8 @@ export function FramingControls({ target, className }: { target: "active" | "sel
   const zoom = clip.zoom ?? 1;
   const panX = clip.panX ?? 0;
   const panY = clip.panY ?? 0;
+  // v1.1.5: gambar boleh diperkecil di bawah ukuran asli (overlay/logo); video tetap ≥1
+  const zMin = clip.kind === "image" ? ZOOM_GAMBAR_MIN : 1;
 
   return (
     <div className={cn("space-y-2 rounded-lg border border-blue-500/20 bg-black/40 px-3 py-2.5 ", className)}>
@@ -200,10 +202,10 @@ export function FramingControls({ target, className }: { target: "active" | "sel
         {/* zoom */}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex items-center gap-1.5">
-            <Button size="sm" variant="outline" className={padBtn} onClick={() => st.setClipZoom(clip.id, zoom - 0.1)} aria-label="Perkecil" disabled={zoom <= 1}>
+            <Button size="sm" variant="outline" className={padBtn} onClick={() => st.setClipZoom(clip.id, zoom - 0.1)} aria-label="Perkecil" disabled={zoom <= zMin}>
               <ZoomOut className="h-3.5 w-3.5" />
             </Button>
-            <Slider value={[zoom]} min={1} max={5} step={0.05} onValueChange={([v]) => st.setClipZoom(clip.id, v)} className="flex-1" aria-label="Zoom" />
+            <Slider value={[zoom]} min={zMin} max={5} step={0.05} onValueChange={([v]) => st.setClipZoom(clip.id, v)} className="flex-1" aria-label="Zoom" />
             <Button size="sm" variant="outline" className={padBtn} onClick={() => st.setClipZoom(clip.id, zoom + 0.1)} aria-label="Perbesar" disabled={zoom >= 5}>
               <ZoomIn className="h-3.5 w-3.5" />
             </Button>
@@ -217,11 +219,13 @@ export function FramingControls({ target, className }: { target: "active" | "sel
             {asset?.width ? <span className="hidden font-mono sm:inline">{asset.width}×{asset.height}</span> : null}
           </div>
           <div className={zoom <= 1.001 ? "text-[11px] text-blue-400/90" : "text-[11px] text-gray-400"}>
-            {zoom <= 1.001
-              ? "Ukuran asli 1.00x — video utuh terlihat, tanpa zoom otomatis."
-              : fillZoom && zoom + 0.005 >= fillZoom
-                ? `Zoom ${zoom.toFixed(2)}x — mengisi penuh frame, geser bebas.`
-                : `Zoom ${zoom.toFixed(2)}x — geser di arah yang masih tersedia.`}
+            {clip.kind === "image" && zoom < 0.999
+              ? `Gambar diperkecil ${zoom.toFixed(2)}x — dipasang di tengah frame; seret di pratinjau / d-pad untuk memindahkan posisinya.`
+              : zoom <= 1.001
+                ? "Ukuran asli 1.00x — video utuh terlihat, tanpa zoom otomatis."
+                : fillZoom && zoom + 0.005 >= fillZoom
+                  ? `Zoom ${zoom.toFixed(2)}x — mengisi penuh frame, geser bebas.`
+                  : `Zoom ${zoom.toFixed(2)}x — geser di arah yang masih tersedia.`}
           </div>
         </div>
 

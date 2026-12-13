@@ -71,7 +71,7 @@ harus(eng.includes('import { aiCurveSaat, aiFrameLayout } from "./smartCrop/fram
 harus(eng.includes("clip.aiCurve") && eng.includes("ai.points.length > 0"), "guard kurva per klip (ada & tak kosong)");
 harus(eng.includes("src instanceof VideoFrame ? src.timestamp / 1000") , "mesin TURBO: waktu sumber dari VideoFrame.timestamp");
 harus(eng.includes('"currentTime" in src'), "mesin kilat: waktu sumber dari elemen <video>.currentTime");
-harus(eng.includes("} else {") && eng.includes("framingLayout(sw, sh, w, h, clip.zoom ?? 1)"), "tanpa kurva → jalur lama (zoom/pan statis) UTUH");
+harus(eng.includes("} else {") && eng.includes("framingLayout(sw, sh, w, h, clip.zoom ?? 1, clip.kind === \"image\" ? ZOOM_GAMBAR_MIN : 1)"), "tanpa kurva → jalur lama (zoom/pan statis) UTUH (v1.1.5: minZoom dinamis gambar)");
 
 console.log("(E) STATIS exporter.ts — analisa sekali per film + fallback aman:");
 const exp = baca("src/lib/editor/exporter.ts");

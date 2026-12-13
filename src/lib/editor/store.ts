@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { uid } from "./constants";
 import { PLAYLIST_ENHANCE_DEFAULTS } from "./playlistExport";
+import { ZOOM_GAMBAR_MIN } from "./visual";
 import type { AiCurveSlim } from "./smartCrop/frameLayout";
 import type { AssetListName, BatchJobView, Clip, CoverConfig, ExportResult, ExportSettings, ExportState, MediaAsset, PlaylistExportConfig, ProjectMeta, Ratio, TextData, TextsConfig, Track, TrackKind, UiMode } from "./types";
 
@@ -423,7 +424,8 @@ export const useEditor = create<EditorState>((set, get) => ({
 
   setClipZoom: (id, zoom) =>
     set((s) => ({
-      clips: s.clips.map((c) => (c.id === id ? { ...c, zoom: Math.max(1, Math.min(5, Math.round(zoom * 100) / 100)) } : c)),
+      // v1.1.5: gambar boleh diperkecil sampai ZOOM_GAMBAR_MIN (0.2x); video tetap ≥1 (1.00x = utuh)
+      clips: s.clips.map((c) => (c.id === id ? { ...c, zoom: Math.max(c.kind === "image" ? ZOOM_GAMBAR_MIN : 1, Math.min(5, Math.round(zoom * 100) / 100)) } : c)),
     })),
 
   nudgeClipPan: (id, dx, dy) =>
