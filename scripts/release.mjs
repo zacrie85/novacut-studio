@@ -129,7 +129,8 @@ if (!DRY) {
 //    (run yang dipicu event "release" tidak selalu ber-head_branch nama branch)
 console.log("⑥ Pantau CI build desktop...");
 if (!DRY) {
-  const sha = execSync("git rev-parse HEAD").toString().trim();
+  // mode resume: pantau commit tempat TAG berada (bukan HEAD yang mungkin sudah bergeser)
+  const sha = LANJUT ? execSync(`git rev-parse ${TAG}^{}`).toString().trim() : execSync("git rev-parse HEAD").toString().trim();
   const maksPolling = 40;
   let urlRun = "";
   for (let i = 0; i < maksPolling; i++) {
