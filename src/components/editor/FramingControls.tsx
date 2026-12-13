@@ -3,11 +3,12 @@
 // NOVACUT Studio - Kontrol kadro: zoom + tombol geser atas/bawah/kiri/kanan (mode 9:16)
 // Ada dua varian: klip timeline (FramingControls) & video playlist (PlaylistFramingControls).
 
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Film, Maximize, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Film, Maximize, RotateCcw, Sparkles, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { normalizeEnhance } from "@/lib/editor/playlistExport";
+import { analisaFilmAi } from "@/lib/editor/smartCrop/runAnalysis";
 import { useEditor } from "@/lib/editor/store";
 import { fillZoomFor, framingLayout } from "@/lib/editor/visual";
 import type { MediaAsset, PlaylistEnhance } from "@/lib/editor/types";
@@ -152,6 +153,9 @@ export function FramingControls({ target, className }: { target: "active" | "sel
   const asset = useEditor((s) => s.assets.find((a) => a.id === clip?.assetId));
   const project = useEditor((s) => s.project);
   const st = useEditor.getState();
+  // v1.1.3: status analisa AI Smart Track (klip timeline)
+  const [aiStatus, setAiStatus] = useState<string | null>(null);
+  const [aiJalan, setAiJalan] = useState(false);
   const ratio = project.ratio;
   // zoom minimum agar video mengisi penuh frame (mis. 16:9 -> 9:16 = 3.16x)
   const fillZoom = asset?.width && asset?.height ? fillZoomFor(asset.width, asset.height, project.width, project.height) : null;
@@ -256,8 +260,58 @@ export function FramingControls({ target, className }: { target: "active" | "sel
         <Maximize className="h-3 w-3 shrink-0 text-blue-500/70" />
         1.00x = ukuran asli (video utuh, ada bar hitam bila rasio beda). Zoom manual untuk memperbesar, seret video di preview untuk geser bebas. Tombol ⤢ tengah = pusatkan.
       </div>
+
+      {/* v1.1.3: AI SMART TRACK — kamera virtual mengikuti wajah/subjek otomatis */}
+      <div className="flex items-center justify-between gap-2 rounded-md border border-blue-500/20 bg-blue-500/[0.06] px-2 py-1.5">
+        <button
+          className={cn(
+            "flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[11px] font-semibold transition",
+            clip.aiCurve
+              ? "border-blue-400 bg-blue-500/30 text-blue-100"
+              : "border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/25",
+            aiJalan && "pointer-events-none opacity-60",
+          )}
+          onClick={() => {
+            if (clip.aiCurve) {
+              st.setClipAiCurve(clip.id, null);
+              setAiStatus(null);
+            } else void jalankanAi();
+          }}
+          disabled={aiJalan || !asset}
+          title={clip.aiCurve ? "Matikan AI Smart Track (kembali ke zoom/geser manual)" : "Analisa wajah/subjek — kamera virtual mengikuti subjek otomatis"}
+        >
+          <Sparkles className="h-3 w-3" />
+          {aiJalan ? "AI MENGANALISA..." : clip.aiCurve ? "AI SMART TRACK: AKTIF" : "AI SMART TRACK"}
+        </button>
+        <span className="min-w-0 flex-1 truncate text-right text-[10px] text-gray-400">
+          {aiStatus ?? (clip.aiCurve ? "Kamera virtual aktif — zoom/geser manual diabaikan" : "±1 sampel/dtk, progres tampil di sini")}
+        </span>
+      </div>
     </div>
   );
+
+  async function jalankanAi() {
+    if (!asset || !clip) return;
+    setAiJalan(true);
+    setAiStatus("Memuat model AI lokal...");
+    try {
+      const kurva = await analisaFilmAi(asset.url, {
+        outW: project.width,
+        outH: project.height,
+        fokus: "activeSpeaker",
+        sampelPerDetik: 1,
+        onStatus: (s) => setAiStatus(s),
+        onProgress: (fr) => setAiStatus(`Menganalisa ${Math.round(fr * 100)}%`),
+      });
+      st.setClipAiCurve(clip.id, kurva);
+      setAiStatus(`Aktif — kurva ${kurva.points.length} titik`);
+    } catch (e) {
+      st.setClipAiCurve(clip.id, null);
+      setAiStatus(`AI gagal: ${e instanceof Error ? e.message : "tak diketahui"} — pakai zoom/geser manual`);
+    } finally {
+      setAiJalan(false);
+    }
+  }
 }
 
 /** Varian kadro untuk target "Video Playlist" — mengatur zoom & geser yang
@@ -302,6 +356,53 @@ export function PlaylistFramingControls({ className, title, hint }: { className?
           >
             <RotateCcw className="h-3 w-3" /> RESET
           </button>
+        </div>
+      </div>
+
+      {/* v1.1.3: AI SMART TRACK — kurva dihitung otomatis per video saat export */}
+      <div className="space-y-1.5 rounded-md border border-blue-500/20 bg-blue-500/[0.06] px-2 py-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            className={cn(
+              "flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[11px] font-semibold transition",
+              en.aiTrack ? "border-blue-400 bg-blue-500/30 text-blue-100" : "border-blue-500/40 bg-blue-500/10 text-blue-300 hover:bg-blue-500/25",
+            )}
+            onClick={() => patch({ aiTrack: !en.aiTrack })}
+            disabled={!firstVideo}
+            title="Setiap video dianalisa AI: kamera virtual mengikuti wajah/subjek otomatis"
+          >
+            <Sparkles className="h-3 w-3" />
+            {en.aiTrack ? "AI SMART TRACK: AKTIF" : "AI SMART TRACK"}
+          </button>
+          {en.aiTrack && (
+            <div className="flex items-center gap-1">
+              <button
+                className={cn(
+                  "rounded border px-1.5 py-0.5 text-[10px] transition",
+                  en.aiFocus !== "splitScreen" ? "border-blue-400 bg-blue-500/25 text-blue-100" : "border-white/10 text-gray-400 hover:border-blue-500/40",
+                )}
+                onClick={() => patch({ aiFocus: "activeSpeaker" })}
+                title="Satu kamera: selalu ikut wajah yang paling dominan"
+              >
+                Pembicara aktif
+              </button>
+              <button
+                className={cn(
+                  "rounded border px-1.5 py-0.5 text-[10px] transition",
+                  en.aiFocus === "splitScreen" ? "border-blue-400 bg-blue-500/25 text-blue-100" : "border-white/10 text-gray-400 hover:border-blue-500/40",
+                )}
+                onClick={() => patch({ aiFocus: "splitScreen" })}
+                title="Dua wajah berjauhan ditampilkan berdampingan atas-bawah"
+              >
+                Split 2 wajah
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="text-[10px] leading-relaxed text-gray-500">
+          {en.aiTrack
+            ? "Kurva dihitung otomatis per video saat export (0,5 sampel/dtk, batas 15 mnt/film) — gagal analisa jatuh ke crop statis. Zoom/geser manual diabaikan selama AI aktif."
+            : "Aktifkan agar kamera virtual mengikuti subjek di setiap video playlist — tanpa geser manual per video."}
         </div>
       </div>
 

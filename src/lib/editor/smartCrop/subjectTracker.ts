@@ -74,7 +74,9 @@ export class SubjectTracker {
     if (!isFinite(video.duration) || video.duration <= 0) {
       throw new Error("smartCrop: durasi video tidak diketahui — tunggu metadata termuat");
     }
-    const perDetik = Math.max(1, Math.min(4, o.sampelPerDetik ?? SAMPEL_PER_DETIK));
+    // v1.1.3: bawah dilerengkan ke 0.25 — analisa batch export memakai 0.5
+    // sampel/dtk agar film panjang tak menua (kualitas tetap dijaga EMA)
+    const perDetik = Math.max(0.25, Math.min(4, o.sampelPerDetik ?? SAMPEL_PER_DETIK));
     const durasiMs = Math.floor(video.duration * 1000);
     const langkah = 1000 / perDetik;
 

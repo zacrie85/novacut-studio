@@ -8,6 +8,7 @@ import { posisiPartEfektif } from "./textStyle";
 import { drawTitleFrame, frameTopExtraFrac, isCompositeFrame, saneFrameScale, saneTitleFrame, titleFrameTextSkew } from "./titleFrames";
 import type { Clip, MediaAsset, TextData, Track } from "./types";
 import { drawWatermark } from "./watermark";
+import { aiCurveSaat, aiFrameLayout } from "./smartCrop/frameLayout";
 import { applyGradeTints, applyOverlays, applyTransition, clipTransform, drawCover, easeOut, framingLayout, gradeFilterString } from "./visual";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -806,14 +807,25 @@ class EditorEngine {
       const tr = clipTransform(fx, local, progress, t);
       ctx.save();
       ctx.filter = gradeFilterString(fx);
-      // kadro: zoom & geser per klip (zoom 1 = ukuran asli / utuh, tanpa zoom otomatis)
-      const layout = framingLayout(sw, sh, w, h, clip.zoom ?? 1);
-      const panX = Math.max(-1, Math.min(1, clip.panX ?? 0));
-      const panY = Math.max(-1, Math.min(1, clip.panY ?? 0));
-      const dx = (w - layout.dw) / 2 + panX * layout.overX + tr.dx;
-      const dy = (h - layout.dh) / 2 + panY * layout.overY + tr.dy;
       ctx.globalAlpha = 1;
-      ctx.drawImage(src, dx, dy, layout.dw, layout.dh);
+      const ai = clip.aiCurve;
+      if (ai && ai.points.length > 0 && ai.frameW > 0 && ai.frameH > 0) {
+        // v1.1.3 AI SMART TRACK: posisi kamera diambil dari kurva pada waktu
+        // SUMBER frame — VideoFrame (mesin Turbo: timestamp µs) atau elemen
+        // <video> (mesin kilat: currentTime dtk). Zoom/pan statis diabaikan.
+        const tMs = src instanceof VideoFrame ? src.timestamp / 1000 : "currentTime" in src ? (src as HTMLVideoElement).currentTime * 1000 : 0;
+        const titik = aiCurveSaat(ai, tMs);
+        const L = aiFrameLayout(ai, titik, w, h);
+        ctx.drawImage(src, L.dx + tr.dx, L.dy + tr.dy, L.dw, L.dh);
+      } else {
+        // kadro: zoom & geser per klip (zoom 1 = ukuran asli / utuh, tanpa zoom otomatis)
+        const layout = framingLayout(sw, sh, w, h, clip.zoom ?? 1);
+        const panX = Math.max(-1, Math.min(1, clip.panX ?? 0));
+        const panY = Math.max(-1, Math.min(1, clip.panY ?? 0));
+        const dx = (w - layout.dw) / 2 + panX * layout.overX + tr.dx;
+        const dy = (h - layout.dh) / 2 + panY * layout.overY + tr.dy;
+        ctx.drawImage(src, dx, dy, layout.dw, layout.dh);
+      }
       ctx.restore();
       ctx.filter = "none";
       applyGradeTints(ctx, fx, w, h);

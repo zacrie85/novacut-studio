@@ -16,6 +16,8 @@ import { fileSizeInDir, isDesktopFS, notifyDesktop, saveBlobToDir, shutdownPC } 
 import { catatUrlBlob, cabutSemuaUrlBlob } from "./blobRegistry";
 import { exportMp3Range } from "./mp3Export";
 import { normalizeEnhance } from "./playlistExport";
+import type { AiCurveSlim } from "./smartCrop/frameLayout";
+import { analisaFilmAi } from "./smartCrop/runAnalysis";
 import { posisiPartEfektif } from "./textStyle";
 import { dimsFor, useEditor, totalDuration } from "./store";
 import { transcribeAsset, type SubSegment } from "./subtitles";
@@ -1567,7 +1569,7 @@ export async function runBatchExport(assetIds: string[]) {
     };
 
     /** klip video batch + track utk satu pekerjaan (memakai setelan Efek & Klip "Video Playlist") */
-    const buildBatchClip = (job: BatchJob) => {
+    const buildBatchClip = (job: BatchJob, aiCurve?: AiCurveSlim) => {
       const vt = ensureVideoTrack([{ id: "batch-video", kind: "video", name: "V", muted: false, hidden: false }]);
       const fillZoom = pl.ratio === "9:16" && pl.fitMode === "fill" ? fillZoomFor(job.asset.width, job.asset.height, targetDims.width, targetDims.height) ?? 1 : 1;
       const en = normalizeEnhance(pl.enhance);
@@ -1602,6 +1604,9 @@ export async function runBatchExport(assetIds: string[]) {
         zoom: Math.min(8, en.zoom * fillZoom),
         panX: en.panX,
         panY: en.panY,
+        // v1.1.3: kurva AI Smart Track — bila ada, layout frame menuruti kurva
+        // (zoom/pan statis diabaikan oleh drawMediaFrame).
+        ...(aiCurve ? { aiCurve } : {}),
       });
       if (enOn && en.transitionType) clip.transition = { type: en.transitionType, duration: en.transitionDuration };
       const textTrack: Track = { id: "batch-text", kind: "text", name: "T", muted: false, hidden: false };
@@ -1758,6 +1763,27 @@ export async function runBatchExport(assetIds: string[]) {
         }
       }
       await prepJob(job, jid);
+      // ===== v1.1.3: AI SMART TRACK — analisa kurva crop SEKALI per film =====
+      // 0,5 sampel/dtk + batas total 15 mnt: gagal/molor → jatuh ke crop statis
+      // (perilaku lama), batch tidak pernah berhenti karena AI.
+      const enAi = normalizeEnhance(pl.enhance);
+      if (enAi.aiTrack && pl.modeExport !== "mp3" && job.asset.type === "video") {
+        try {
+          markJob(jid, { label: "AI Smart Track: memuat model lokal..." });
+          const kurva = await analisaFilmAi(job.asset.url, {
+            outW: targetDims.width,
+            outH: targetDims.height,
+            fokus: enAi.aiFocus,
+            onStatus: (sTeks) => markJob(jid, { label: `AI Smart Track: ${sTeks}` }),
+            onProgress: (fraksi) => markJob(jid, { label: `AI Smart Track: menganalisa ${Math.round(fraksi * 100)}%` }),
+          });
+          clip.aiCurve = kurva;
+          markJob(jid, { label: `AI Smart Track: kurva siap (${kurva.points.length} titik)` });
+        } catch (err) {
+          clip.aiCurve = undefined;
+          markJob(jid, { label: `AI Smart Track gagal (${err instanceof Error ? err.message : "tak diketahui"}) — pakai crop statis` });
+        }
+      }
       // v1.0.14: cache audio MILIK film ini — SEMUA bagian split memakai ulang
       const audio = new AudioDecodeCache(new OfflineAudioContext(1, 1, 48000));
       job.audio = audio;

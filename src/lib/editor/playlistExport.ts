@@ -22,6 +22,9 @@ export const PLAYLIST_ENHANCE_DEFAULTS: PlaylistEnhance = {
   zoom: 1,
   panX: 0,
   panY: 0,
+  // v1.1.3: AI Smart Track — mati secara bawaan (perilaku lama utuh)
+  aiTrack: false,
+  aiFocus: "activeSpeaker" as const,
 };
 
 /** gabung setelan enhance parsial dengan bawaan (aman untuk data lama) */
@@ -37,6 +40,9 @@ export function normalizeEnhance(e?: Partial<PlaylistEnhance> | null): PlaylistE
     // v1.0.20: zoom & geser berdiri sendiri (tidak bergantung toggle efek) — dinormalisasi agar aman dari data lama
     panX: Math.max(-1, Math.min(1, Number(e?.panX) || 0)),
     panY: Math.max(-1, Math.min(1, Number(e?.panY) || 0)),
+    // v1.1.3: AI Smart Track — boolean + kebijakan fokus dinormalisasi (aman data lama)
+    aiTrack: !!e?.aiTrack,
+    aiFocus: e?.aiFocus === "splitScreen" ? ("splitScreen" as const) : ("activeSpeaker" as const),
   };
 }
 

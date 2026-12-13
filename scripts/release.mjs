@@ -24,7 +24,7 @@ const notesIdx = args.indexOf("--notes-file");
 const NOTES_FILE = notesIdx >= 0 ? args[notesIdx + 1] : null;
 const SUITES = [
   "uji_antrean_mivo", "uji_bersihkan_judul", "uji_fit_judul", "uji_kamera_halus",
-  "uji_fitur_v110", "uji_sidik_piksel", "uji_skrip_otomasi",
+  "uji_ai_track", "uji_fitur_v110", "uji_sidik_piksel", "uji_skrip_otomasi",
 ];
 
 function sh(cmd, opts = {}) {
@@ -85,7 +85,7 @@ else console.log(`  (dry) package.json & versi.ts → ${VERSION}`);
 
 // 2) jalankan 9 suite uji regresi
 if (!skipTests) {
-  console.log("③ Jalankan 7 suite uji regresi (bun)...");
+  console.log("③ Jalankan 8 suite uji regresi (bun)...");
   for (const s of SUITES) {
     if (DRY) { console.log(`  (dry) bun scripts/${s}.js`); continue; }
     try {

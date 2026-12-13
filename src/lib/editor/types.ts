@@ -1,5 +1,7 @@
 // NOVACUT Studio - Type definitions
 
+import type { AiCurveSlim } from "./smartCrop/frameLayout";
+
 export type TrackKind = "video" | "image" | "text" | "audio";
 export type MediaType = "video" | "audio" | "image";
 export type ClipKind = "video" | "image" | "text" | "audio";
@@ -96,6 +98,8 @@ export interface Clip {
   zoom: number; // 1 - 5 (1 = ukuran asli / utuh tanpa potong; >1 = perbesaran manual, penting untuk rasio 9:16)
   panX: number; // -1..1 geser horizontal (kanan = gambar ke kanan)
   panY: number; // -1..1 geser vertikal (bawah = gambar ke bawah)
+  /** v1.1.3: kurva AI Smart Track (bila ada, menimpa zoom/pan statis per frame). */
+  aiCurve?: AiCurveSlim;
 }
 
 export interface TextsConfig {
@@ -223,6 +227,10 @@ export interface PlaylistEnhance {
   panX: number;
   /** geser vertikal -1..1 */
   panY: number;
+  /** v1.1.3: AI Smart Track — kurva crop otomatis per video (mengikuti subjek). */
+  aiTrack?: boolean;
+  /** Kebijakan dua wajah berjauhan: ikut pembicara aktif / split layar. */
+  aiFocus?: "activeSpeaker" | "splitScreen";
 }
 
 /** Setelan khusus export langsung dari Playlist (tanpa timeline) */

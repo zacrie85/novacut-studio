@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { uid } from "./constants";
 import { PLAYLIST_ENHANCE_DEFAULTS } from "./playlistExport";
+import type { AiCurveSlim } from "./smartCrop/frameLayout";
 import type { AssetListName, BatchJobView, Clip, CoverConfig, ExportResult, ExportSettings, ExportState, MediaAsset, PlaylistExportConfig, ProjectMeta, Ratio, TextData, TextsConfig, Track, TrackKind, UiMode } from "./types";
 
 export function totalDuration(clips: Clip[]): number {
@@ -101,6 +102,8 @@ export interface EditorState {
   nudgeClipPan: (id: string, dx: number, dy: number) => void;
   setClipPan: (id: string, x: number, y: number) => void;
   resetClipFraming: (id: string) => void;
+  /** v1.1.3: pasang/hapus kurva AI Smart Track pada klip (null = matikan AI). */
+  setClipAiCurve: (id: string, curve: AiCurveSlim | null) => void;
   setClipTransition: (id: string, type: string | null, duration?: number) => void;
   toggleClipEffect: (id: string, fx: string) => void;
   clearClipEffects: (id: string) => void;
@@ -439,7 +442,28 @@ export const useEditor = create<EditorState>((set, get) => ({
     })),
 
   resetClipFraming: (id) =>
-    set((s) => ({ clips: s.clips.map((c) => (c.id === id ? { ...c, zoom: 1, panX: 0, panY: 0 } : c)) })),
+    set((s) => ({
+      clips: s.clips.map((c) => {
+        if (c.id !== id) return c;
+        const tanpaAi: Clip = { ...c, zoom: 1, panX: 0, panY: 0 };
+        delete tanpaAi.aiCurve; // v1.1.3: reset juga mematikan AI Smart Track
+        return tanpaAi;
+      }),
+    })),
+
+  // v1.1.3: kurva AI Smart Track — bila terpasang, layout frame menuruti kurva
+  setClipAiCurve: (id, curve) =>
+    set((s) => ({
+      clips: s.clips.map((c) => {
+        if (c.id !== id) return c;
+        if (!curve) {
+          const tanpaAi: Clip = { ...c };
+          delete tanpaAi.aiCurve;
+          return tanpaAi;
+        }
+        return { ...c, aiCurve: curve };
+      }),
+    })),
 
   setClipTransition: (id, type, duration) =>
     set((s) => ({
