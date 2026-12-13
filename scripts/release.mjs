@@ -18,6 +18,7 @@ const args = process.argv.slice(2);
 const VERSION = args.find((a) => /^\d+\.\d+\.\d+$/.test(a));
 const TAG = VERSION ? `v${VERSION}` : null;
 const DRY = args.includes("--dry-run");
+const LANJUT = args.includes("--resume"); // lewati ①-④ (sudah selesai), langsung buat release + pantau CI
 const skipTests = args.includes("--skip-tests");
 const notesIdx = args.indexOf("--notes-file");
 const NOTES_FILE = notesIdx >= 0 ? args[notesIdx + 1] : null;
@@ -59,9 +60,10 @@ console.log(`🚀 Rilis NovaCut Studio ${TAG}${DRY ? " (DRY-RUN)" : ""}\n`);
 
 // 0) kondisi repo
 const branch = execSync("git branch --show-current").toString().trim();
-const dirty = execSync("git status --porcelain").toString().trim();
-if (dirty && !DRY) die("Pohon kerja kotor — commit/stash dulu sebelum rilis.");
-console.log(`① Branch '${branch}' bersih ✓`);
+if (!LANJUT) {
+  const dirty = execSync("git status --porcelain").toString().trim();
+  if (dirty && !DRY) die("Pohon kerja kotor — commit/stash dulu sebelum rilis.");
+  console.log(`① Branch '${branch}' bersih ✓`);
 // penjaga versi: tag/release tak boleh sudah ada (lokal maupun remote) — gagal cepat, bukan di tengah jalur
 if (execSync(`git tag -l ${TAG}`).toString().trim()) die(`Tag ${TAG} sudah ada di repo lama — pilih nomor versi lain (cek: git tag -l).`);
 if (!DRY) {
@@ -96,11 +98,16 @@ if (!skipTests) {
 } else console.log("③ (dilewati) suite uji");
 
 // 3) commit + tag + push
-console.log(`④ Commit ${TAG} + tag + push...`);
-sh("git add package.json src/lib/versi.ts");
-sh(`git commit -m "${TAG}: rilis ${VERSION} (via scripts/release.mjs)"`);
-sh(`git tag ${TAG}`);
-sh(`git push origin ${branch} --tags`);
+  console.log(`④ Commit ${TAG} + tag + push...`);
+  sh("git add package.json src/lib/versi.ts");
+  sh(`git commit -m "${TAG}: rilis ${VERSION} (via scripts/release.mjs)"`);
+  sh(`git tag ${TAG}`);
+  // push terpisah: branch dulu, lalu HANYA tag baru — tag basi era lama tidak lagi menolak seluruh push
+  sh(`git push origin ${branch}`);
+  sh(`git push origin ${TAG}`);
+} else {
+  console.log(`↩️ --resume: ①-④ dilewati — langsung buat GitHub Release + pantau CI untuk ${TAG}`);
+}
 
 // 4) GitHub Release (pemicu CI build desktop — workflow on: release created)
 console.log("⑤ Buat GitHub Release...");
