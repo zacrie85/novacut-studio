@@ -62,6 +62,12 @@ const branch = execSync("git branch --show-current").toString().trim();
 const dirty = execSync("git status --porcelain").toString().trim();
 if (dirty && !DRY) die("Pohon kerja kotor — commit/stash dulu sebelum rilis.");
 console.log(`① Branch '${branch}' bersih ✓`);
+// penjaga versi: tag/release tak boleh sudah ada (lokal maupun remote) — gagal cepat, bukan di tengah jalur
+if (execSync(`git tag -l ${TAG}`).toString().trim()) die(`Tag ${TAG} sudah ada di repo lama — pilih nomor versi lain (cek: git tag -l).`);
+if (!DRY) {
+  const cek = api("GET", `/releases/tags/${TAG}`);
+  if (cek && cek.html_url) die(`Release ${TAG} sudah ada di GitHub — pilih nomor versi lain.`);
+}
 
 // 1) bump package.json + src/lib/versi.ts
 const pkgPath = "package.json";
