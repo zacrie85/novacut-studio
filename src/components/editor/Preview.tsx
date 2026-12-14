@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { activeVisualClipAt, useEditor, totalDuration } from "@/lib/editor/store";
 import { engine } from "@/lib/editor/engine";
 import { fmtTime } from "@/lib/editor/constants";
-import { framingLayout } from "@/lib/editor/visual";
+import { framingLayout, ZOOM_GAMBAR_MIN } from "@/lib/editor/visual";
 import { FramingControls } from "./FramingControls";
 import { runBatchExport, runExport } from "@/lib/editor/exporter";
 import { transcribeAsset } from "@/lib/editor/subtitles";
@@ -59,7 +59,8 @@ export function Preview() {
     if (!asset?.width || !asset.height) return null;
     const canvas = canvasRef.current;
     if (!canvas) return null;
-    const layout = framingLayout(asset.width, asset.height, canvas.width, canvas.height, clip.zoom ?? 1);
+    // v1.1.6: minZoom + stretch ikut — ruang geser (over) harus mengikuti ukuran render NYATA
+    const layout = framingLayout(asset.width, asset.height, canvas.width, canvas.height, clip.zoom ?? 1, clip.kind === "image" ? ZOOM_GAMBAR_MIN : 1, clip.scaleW ?? 1, clip.scaleH ?? 1);
     if (layout.overX <= 0 && layout.overY <= 0) return null;
     return { clip, layout, canvas };
   };

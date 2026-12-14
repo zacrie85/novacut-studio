@@ -100,6 +100,7 @@ export interface EditorState {
   setClipSpeed: (id: string, speed: number) => void;
   setClipLoop: (id: string, n: number) => void;
   setClipZoom: (id: string, zoom: number) => void;
+  setClipScale: (id: string, axis: "w" | "h", value: number) => void; // v1.1.6: lebar/tinggi gambar terpisah
   nudgeClipPan: (id: string, dx: number, dy: number) => void;
   setClipPan: (id: string, x: number, y: number) => void;
   resetClipFraming: (id: string) => void;
@@ -428,6 +429,12 @@ export const useEditor = create<EditorState>((set, get) => ({
       clips: s.clips.map((c) => (c.id === id ? { ...c, zoom: Math.max(c.kind === "image" ? ZOOM_GAMBAR_MIN : 1, Math.min(5, Math.round(zoom * 100) / 100)) } : c)),
     })),
 
+  // v1.1.6: lebar/tinggi GAMBAR diatur terpisah (stretch manual 10%-500%); video tidak punya kontrol ini di UI
+  setClipScale: (id, axis, value) =>
+    set((s) => ({
+      clips: s.clips.map((c) => (c.id === id ? { ...c, [axis === "w" ? "scaleW" : "scaleH"]: Math.max(0.1, Math.min(5, Math.round(value * 100) / 100)) } : c)),
+    })),
+
   nudgeClipPan: (id, dx, dy) =>
     set((s) => ({
       clips: s.clips.map((c) => {
@@ -447,7 +454,7 @@ export const useEditor = create<EditorState>((set, get) => ({
     set((s) => ({
       clips: s.clips.map((c) => {
         if (c.id !== id) return c;
-        const tanpaAi: Clip = { ...c, zoom: 1, panX: 0, panY: 0 };
+        const tanpaAi: Clip = { ...c, zoom: 1, panX: 0, panY: 0, scaleW: 1, scaleH: 1 }; // v1.1.6: reset juga stretch lebar/tinggi
         delete tanpaAi.aiCurve; // v1.1.3: reset juga mematikan AI Smart Track
         return tanpaAi;
       }),

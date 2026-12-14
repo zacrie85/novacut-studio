@@ -45,12 +45,14 @@ export const ZOOM_GAMBAR_MIN = 0.2;
  * v1.1.5: minZoom bisa <1 utk gambar (ZOOM_GAMBAR_MIN); overX/overY = |dw-w|/2 —
  * utk zoom≥1 nilainya PERSIS sama seperti dulu ((dw-w)/2 ≥ 0), utk zoom<1 kini >0
  * sehingga gambar yang diperkecil tetap bisa digeser sampai tepi frame.
+ * v1.1.6: scaleW/scaleH — lebar & tinggi gambar bisa distretch TERPISAH (0.1-5,
+ * bawaan 1 = ikut zoom seragam); semua clamp di satu tempat di sini.
  */
-export function framingLayout(sw: number, sh: number, w: number, h: number, zoom: number, minZoom = 1): { base: number; dw: number; dh: number; overX: number; overY: number } {
+export function framingLayout(sw: number, sh: number, w: number, h: number, zoom: number, minZoom = 1, scaleW = 1, scaleH = 1): { base: number; dw: number; dh: number; overX: number; overY: number } {
   const z = Math.max(minZoom, Math.min(5, zoom || 1));
   const base = Math.min(w / Math.max(1, sw), h / Math.max(1, sh)) * z;
-  const dw = sw * base;
-  const dh = sh * base;
+  const dw = sw * base * Math.max(0.1, Math.min(5, scaleW || 1));
+  const dh = sh * base * Math.max(0.1, Math.min(5, scaleH || 1));
   return { base, dw, dh, overX: Math.abs(dw - w) / 2, overY: Math.abs(dh - h) / 2 };
 }
 

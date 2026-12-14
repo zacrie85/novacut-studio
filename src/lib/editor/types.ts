@@ -98,6 +98,8 @@ export interface Clip {
   zoom: number; // 1 - 5 (1 = ukuran asli / utuh tanpa potong; >1 = perbesaran manual, penting untuk rasio 9:16)
   panX: number; // -1..1 geser horizontal (kanan = gambar ke kanan)
   panY: number; // -1..1 geser vertikal (bawah = gambar ke bawah)
+  scaleW?: number; // v1.1.6: 0.1 - 5 LEBAR gambar terpisah (1 = ikut zoom) — stretch manual
+  scaleH?: number; // v1.1.6: 0.1 - 5 TINGGI gambar terpisah (1 = ikut zoom) — stretch manual
   /** v1.1.3: kurva AI Smart Track (bila ada, menimpa zoom/pan statis per frame). */
   aiCurve?: AiCurveSlim;
 }

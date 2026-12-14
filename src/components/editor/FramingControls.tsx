@@ -220,13 +220,29 @@ export function FramingControls({ target, className }: { target: "active" | "sel
           </div>
           <div className={zoom <= 1.001 ? "text-[11px] text-blue-400/90" : "text-[11px] text-gray-400"}>
             {clip.kind === "image" && zoom < 0.999
-              ? `Gambar diperkecil ${zoom.toFixed(2)}x — dipasang di tengah frame; seret di pratinjau / d-pad untuk memindahkan posisinya.`
+              ? `Gambar diperkecil ${zoom.toFixed(2)}x — seret di pratinjau / d-pad untuk memindahkan; atur LEBAR & TINGGI di bawah untuk bentuk bebas.`
               : zoom <= 1.001
                 ? "Ukuran asli 1.00x — video utuh terlihat, tanpa zoom otomatis."
                 : fillZoom && zoom + 0.005 >= fillZoom
                   ? `Zoom ${zoom.toFixed(2)}x — mengisi penuh frame, geser bebas.`
                   : `Zoom ${zoom.toFixed(2)}x — geser di arah yang masih tersedia.`}
           </div>
+          {/* v1.1.6: LEBAR & TINGGI terpisah (khusus gambar) — lebarkan/pendekkan/tinggikan manual */}
+          {clip.kind === "image" && (
+            <div className="space-y-1 rounded-md border border-white/10 bg-white/[0.03] px-2 py-1.5">
+              <div className="flex items-center gap-1.5">
+                <span className="w-12 shrink-0 text-[10px] font-semibold tracking-wider text-gray-400">LEBAR</span>
+                <Slider value={[clip.scaleW ?? 1]} min={0.1} max={5} step={0.05} onValueChange={([v]) => st.setClipScale(clip.id, "w", v)} className="flex-1" aria-label="Lebar gambar" />
+                <span className="w-10 text-right font-mono text-[11px] text-blue-400">{Math.round((clip.scaleW ?? 1) * 100)}%</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="w-12 shrink-0 text-[10px] font-semibold tracking-wider text-gray-400">TINGGI</span>
+                <Slider value={[clip.scaleH ?? 1]} min={0.1} max={5} step={0.05} onValueChange={([v]) => st.setClipScale(clip.id, "h", v)} className="flex-1" aria-label="Tinggi gambar" />
+                <span className="w-10 text-right font-mono text-[11px] text-blue-400">{Math.round((clip.scaleH ?? 1) * 100)}%</span>
+              </div>
+              <div className="text-[10px] leading-relaxed text-gray-500">100% = mengikuti zoom. Turunkan utk mempersempit, naikkan utk melebarkan/meninggikan — lebar & tinggi bebas diatur sendiri.</div>
+            </div>
+          )}
         </div>
 
         {/* d-pad geser */}

@@ -820,7 +820,8 @@ class EditorEngine {
       } else {
         // kadro: zoom & geser per klip (zoom 1 = ukuran asli / utuh, tanpa zoom otomatis).
         // v1.1.5: gambar boleh diperkecil sampai ZOOM_GAMBAR_MIN; video tetap ≥1.
-        const layout = framingLayout(sw, sh, w, h, clip.zoom ?? 1, clip.kind === "image" ? ZOOM_GAMBAR_MIN : 1);
+        // v1.1.6: lebar/tinggi gambar bisa distretch terpisah (scaleW/scaleH, bawaan 1).
+        const layout = framingLayout(sw, sh, w, h, clip.zoom ?? 1, clip.kind === "image" ? ZOOM_GAMBAR_MIN : 1, clip.scaleW ?? 1, clip.scaleH ?? 1);
         const panX = Math.max(-1, Math.min(1, clip.panX ?? 0));
         const panY = Math.max(-1, Math.min(1, clip.panY ?? 0));
         const dx = (w - layout.dw) / 2 + panX * layout.overX + tr.dx;
