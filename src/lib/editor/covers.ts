@@ -1512,23 +1512,23 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
     // must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime,
     // no illustration, no 3D render." Template (judul otomatis) + ekor fotoreal
     // dipakai BERSAMA dua jembatan; main.cjs Mage punya pengaman anti ekor ganda.
-    // v1.2.3: PROMPT KHUSUS MAGE + ANTI KARTUN — dua laporan pengguna:
-    // (1) "tolong prompt nya di ubah menjadi seperti ini khusus untuk mage:
-    //     buat gambar ini menjadi sebuah poster untuk film dengan judul "…"
-    //     untuk tulisan judulnya buat kombinasi huruf besar dan kecil yang
-    //     estetik dan dengan background cerah Estetik cinematik bokeh" — dipakai
-    //     PERSIS (hanya judul diisi otomatis dari nama file video);
-    // (2) "kenapa hasil gambar yang dihasilkan menjadi cartoon" — ekor fotoreal
-    //     Mage DIPERKUAT (kulit asli, kamera sinematik + larangan kartun/anime/
-    //     ilustrasi/3D/CGI eksplisit). Mivo TIDAK berubah (template v1.0.61).
+    // v1.2.3: PROMPT KHUSUS MAGE — permintaan pengguna: "tolong prompt nya di
+    // ubah menjadi seperti ini khusus untuk mage: buat gambar ini menjadi sebuah
+    // poster untuk film dengan judul "…" untuk tulisan judulnya buat kombinasi
+    // huruf besar dan kecil yang estetik dan dengan background cerah Estetik
+    // cinematik bokeh". Mivo TIDAK berubah (template v1.0.61 + ekor fotoreal).
+    // v1.2.4: PROMPT MAGE MURNI TANPA TAMBAHAN APA PUN — laporan pengguna
+    // (screenshot prompt tergandakan di komposer Mage): "aku bilang promp nya
+    // cukup seperti ini saja kawan … jangan ditambahkan apa apa lagi" → ekor
+    // "REAL PHOTOGRAPH…" DIHAPUS dari Mage (handler main.cjs juga tak menambah
+    // apa pun; pengaman anti-otomasi-ganda di main.cjs menyembuhkan penggandaan).
     const ekorFotoreal = " The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.";
     const judulBersih = opts?.judul ? String(opts.judul).replace(/["\\]/g, "").trim().slice(0, 300) : "";
     const promptPosterBridges = judulBersih
       ? `buat gambar ini menjadi sebuah poster untuk film dengan judul "${judulBersih}" dengan huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh${ekorFotoreal}`
       : prompt;
-    const ekorFotorealMage = " The result must look like a REAL PHOTOGRAPH (photorealistic): real people with natural skin texture, real hair and fabric, shot on a professional cinema camera — no cartoon, no anime, no illustration, no 3D render, no CGI.";
     const promptMageKhusus = judulBersih
-      ? `buat gambar ini menjadi sebuah poster untuk film dengan judul "${judulBersih}" untuk tulisan judulnya buat kombinasi huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh${ekorFotorealMage}`
+      ? `buat gambar ini menjadi sebuah poster untuk film dengan judul "${judulBersih}" untuk tulisan judulnya buat kombinasi huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh`
       : prompt;
     if (provider === "mivo" && window.novacutAI?.mivoBridgeStart) {
       // v1.0.60: pilihan model Mivo (localStorage novacut.mivoModel — diatur di

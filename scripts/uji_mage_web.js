@@ -107,7 +107,7 @@ harus(rel.includes('"uji_mage_web"'), "uji_mage_web terdaftar di SUITES release.
 
 console.log("(F) v1.2.1 — model GPT Image 2.5 flare + prompt disamakan Mivo (laporan pengguna: model terpakai Mango 4 & prompt belum sama):");
 harus(mc.includes("const ekorFoto = /real photograph/i.test(mp)"), "pengaman ekor fotoreal TIDAK digandakan (handler Mivo & Mage)");
-harus((mc.match(/const ekorFoto/g) || []).length === 2, "pengaman ekor terpasang di DUA handler (mivo:bridge-start & mage:web-start)");
+harus((mc.match(/const ekorFoto/g) || []).length === 1, "pengaman ekor kini HANYA di handler Mivo (Mage TANPA tambahan apa pun — v1.2.4)");
 harus(mc.includes("const pilihModel = async () =>"), "langkah pilih model di skrip otomasi Mage");
 harus(mc.includes("gpt\\\\s*image\\\\s*2\\\\.5\\\\s*flare/i.test(nama(e)) && !/2\\\\.6/i.test(nama(e))"), "target model PERSIS frasa 'GPT Image 2.5 Flare' + TOLAK elemen bertuliskan 2.6 (anti salah klik 2.6 Flare 38 Gems)");
 harus(mc.includes("await pilihModel();"), "pilih model dijalankan sebelum unggah/Generate");
@@ -131,8 +131,19 @@ harus(mc.includes("v1.2.3 ANTI SALAH KLIK 2.6"), "header v1.2.3 di skrip otomasi
 harus(mc.includes("/gpt\\\\s*image\\\\s*2\\\\.5\\\\s*flare/i.test(nama(cek))"), "verifikasi baca balik pakai FRASA UTUH 'GPT Image 2.5 Flare' (2.6 Flare otomatis gagal → diulang)");
 harus(cov.includes("const judulBersih = opts?.judul"), "judul dibersihkan sekali, dipakai dua template");
 harus(cov.includes("untuk tulisan judulnya buat kombinasi huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh"), "PROMPT KHUSUS MAGE persis permintaan pengguna (frasa baru 'untuk tulisan judulnya buat kombinasi…')");
-harus(cov.includes("const ekorFotorealMage = \" The result must look like a REAL PHOTOGRAPH (photorealistic): real people with natural skin texture, real hair and fabric, shot on a professional cinema camera — no cartoon, no anime, no illustration, no 3D render, no CGI."), "ekor fotoreal Mage DIPERKUAT anti-kartun (kulit asli + kamera sinematik + larangan CGI)");
+harus(!cov.includes("ekorFotorealMage"), "ekor fotoreal Mage DIHAPUS total dari covers.ts (v1.2.4: prompt murni tanpa tambahan)");
+harus(cov.includes("estetik dan dengan background cerah Estetik cinematik bokeh`"), "template Mage berakhir di '…cinematik bokeh' — TIDAK ada teks lain setelahnya");
 harus(cov.includes("const promptMageKhusus = judulBersih"), "promptMageKhusus terdefinisi (judul otomatis + ekor diperkuat)");
 harus(cov.includes("dengan huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh${ekorFotoreal}"), "template Mivo TIDAK berubah (v1.0.61 + ekor)");
+
+console.log("(I) v1.2.4 — prompt Mage MURNI tanpa tambahan + anti prompt tergandakan (laporan pengguna: teks prompt dobel/tersisap di komposer Mage & 'jangan ditambahkan apa apa lagi'):");
+harus(mc.includes("const promptFinal = mp;"), "handler Mage: promptFinal = mp SAJA — tanpa aturanTanpaTeks, tanpa ekor fotoreal");
+harus(mc.includes("v1.2.4: PENJAGA JALAN"), "penjaga anti-otomasi-ganda terpasang");
+harus(mc.includes("if (o.jalan) return;") && mc.includes("o.jalan = true;"), "skrip otomasi hanya boleh berjalan SATU pada satu waktu (flag jalan)");
+harus((mc.match(/o\.jalan = false/g) || []).length === 2, "flag jalan turun di JALUR SUKSES & JALUR GAGAL (tidak pernah macet)");
+harus(mc.includes('document.execCommand("selectAll"') && mc.includes('document.execCommand("delete"'), "isiPrompt: HAPUS DULU isi lama sebelum memasukkan teks (anti sisipan tengah)");
+harus(mc.includes("cacah === 1"), "VERIFIKASI duplikat: potongan awal prompt harus muncul TEPAT 1× di komposer");
+harus(cov.includes("const promptMageKhusus = judulBersih") && !cov.includes("ekorFotorealMage"), "promptMageKhusus = template MURNI (judul + '…cinematik bokeh' — TAMBAHAN: nol karakter)");
+harus(cov.includes("dengan huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh${ekorFotoreal}"), "template Mivo TIDAK tersentuh (tetap dgn ekor fotoreal)");
 
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);

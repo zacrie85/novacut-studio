@@ -1641,13 +1641,27 @@ function registerFSIpc() {
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
       } else {
-        try { document.execCommand("insertText", false, val); } catch {}
+        // v1.2.4: HAPUS DULU lalu isi — dulu insertText menyisip di posisi kursor
+        // TANPA menghapus isi lama; dua otomasi yang tumpang tindih membuat prompt
+        // TERGANDAKAN/tersisap (laporan pengguna). selectAll+delete menjamin isi
+        // bersih sebelum teks penuh dimasukkan.
+        try {
+          document.execCommand("selectAll", false, null);
+          document.execCommand("delete", false, null);
+          document.execCommand("insertText", false, val);
+        } catch {}
         if (!((el.textContent || "").indexOf(val.slice(0, 40)) >= 0)) {
           el.textContent = val;
           el.dispatchEvent(new InputEvent("input", { bubbles: true, data: val }));
         }
       }
-      return ((el.value || el.textContent || "") + "").length > 0;
+      // v1.2.4: hitung DUPLIKAT — potongan awal prompt harus muncul TEPAT 1×;
+      // bila 2× (tergandakan) → dianggap gagal → loop isiPrompt mengulang dgn isi
+      // bersih (textarea/input: value setter sendiri sudah mengganti seluruh isi)
+      const akhir = ((el.value || el.textContent || "") + "");
+      const potongan = val.trim().slice(0, 30);
+      const cacah = potongan ? akhir.split(potongan).length - 1 : 1;
+      return akhir.trim().length > 0 && cacah === 1;
     };
     const tempelGambar = (el) => {
       const f = fileDari();
@@ -1804,6 +1818,13 @@ function registerFSIpc() {
       if (!/mage\.space/i.test(url)) return;
       const o = mageWebOtomasi;
       if (o.selesai.has("otomasi")) return;
+      // v1.2.4: PENJAGA JALAN — dulu poll (tiap 15 dtk) + event navigasi bisa
+      // memanggil otomasi KEDUA saat skrip pertama MASIH BERJALAN (kini runtime
+      // skrip bisa >15 dtk karena langkah pilih model yang pelan) → dua skrip
+      // mengisi komposer BERSAMAAN → prompt TERGANDAKAN/tersisap (laporan
+      // pengguna: teks prompt dobel di Mage). Flag jalan menutup pintu itu.
+      if (o.jalan) return;
+      o.jalan = true;
       // pengamat mutasi SEBELUM otomasi — hanya img yang muncul/berubah src
       // SETELAH titik ini yang bisa dianggap hasil generasi (anti poster lama)
       try {
@@ -1817,6 +1838,7 @@ function registerFSIpc() {
       // sampai komposer siap — persis perilaku coba-ulang Mivo v1.0.65
       if (!r || !r.komposer) {
         statusMage("⏳ Komposer mage.space belum ketemu — login dulu bila diminta (login tersimpan, cukup sekali) — otomasi mencoba ulang otomatis…", false);
+        o.jalan = false;
         return;
       }
       o.selesai.add("otomasi");
@@ -1827,8 +1849,12 @@ function registerFSIpc() {
       statusMage(r.generate ? "✓ Tombol Generate/Send diklik — menunggu gambar jadi (dipanen otomatis)…" : "⚠ Klik tombol Generate/Send manual di mage.space (hasil tetap dipanen otomatis)", true);
       if (Array.isArray(r.catatan) && r.catatan.length) statusMage("catatan: " + r.catatan.join("; "), false);
       await snapshotImgLamaMage();
+      o.jalan = false;
     } catch (e) {
       statusMage("otomasi mage: " + String((e && e.message) || e).slice(0, 120), false);
+      // v1.2.4: flag WAJIB turun juga di jalur gagal (executeJavaScript reject —
+      // halaman navigasi/tutup) → otomasi bisa dicoba ulang poll berikutnya
+      if (mageWebOtomasi) mageWebOtomasi.jalan = false;
     }
   };
   const bukaMageWeb = (prompt, imageB64) => {
@@ -1910,15 +1936,12 @@ function registerFSIpc() {
   ipcMain.handle("mage:web-start", (_e, payload) => {
     try {
       const dir = mageWebDir();
-      const { textFree: mf, prompt: mp } = bersihTextFree(String(payload?.prompt || ""));
-      // v1.2.1: ekor fotoreal TIDAK DIGANDAKAN — template Mivo/Mage v1.2.1 dari
-      // covers.ts sudah membawa ekor "REAL PHOTOGRAPH…" bila judul tersedia;
-      // tambahkan hanya bila belum ada.
-      const ekorFoto = /real photograph/i.test(mp) ? "" : ` The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.`;
-      const promptFinal =
-        mp +
-        (mf ? ` ${aturanTanpaTeks}` : "") +
-        ekorFoto;
+      const { prompt: mp } = bersihTextFree(String(payload?.prompt || ""));
+      // v1.2.4: PROMPT MAGE MURNI — permintaan pengguna: "promp nya cukup seperti
+      // ini saja kawan dan jangan di tambahkan kata kata lain" → PERSIS template
+      // covers.ts; TANPA aturanTanpaTeks, TANPA ekor fotoreal apa pun.
+      // (Handler Mivo tetap menambah ekor bila belum ada.)
+      const promptFinal = mp;
       const src = String(payload?.image || "");
       const b64 = src.startsWith("data:") ? src.slice(src.indexOf(",") + 1) : "";
       // bersihkan folder NOVACUT-Mage tiap giliran (ala Mivo v1.0.64) — poster
