@@ -30,7 +30,16 @@ harus(mc.includes('ipcMain.handle("mage:open-folder"'), "handler mage:open-folde
 harus(mc.includes('ipcMain.handle("mage:web-open"'), "handler mage:web-open (browser Mage manual, tanpa otomasi)");
 harus(mc.includes('path.join(base, "NOVACUT-Mage")'), "folder kerja NOVACUT-Mage (ala NOVACUT-Mivo)");
 harus(mc.includes('partition: "persist:mage"'), "BrowserWindow sesi persist:mage — login & Gems tersimpan");
-harus(mc.includes("https://mage.space/"), "browser memuat mage.space");
+harus(mc.includes("https://www.mage.space/explore"), "v1.1.9: browser memuat SHELL APP (/explore) — bukan landing marketing");
+harus(mc.includes("const kandidat = () =>"), "v1.1.9: skor kandidat komposer (viewport + terbesar)");
+harus(mc.includes('!e.closest("a,article")'), "v1.1.9: kartu CONTOH (dalam <a>/<article>) tidak dianggap komposer");
+harus(mc.includes('document.execCommand("insertText"'), "v1.1.9: isi prompt contenteditable via execCommand insertText");
+harus(mc.includes('new ClipboardEvent("paste"') && mc.includes('new DragEvent("drop"'), "v1.1.9: gambar referensi bisa PASTE/DROP langsung ke komposer gaya chat");
+harus(mc.includes('res.caraGambar = "paste-komposer"'), "v1.1.9: jalur paste-komposer tercatat");
+harus(mc.includes("unggahSemua"), "v1.1.9: SEMUA input[type=file] dicoba termasuk TERSEMBUNYI (v1.1.8 hanya yang tampil — itu sebabnya gagal)");
+harus(mc.includes("Komposer mage.space belum ketemu"), "v1.1.9: GERBANG otomasi — komposer belum siap → status tunggu, tidak ditandai selesai");
+harus(mc.includes("kirimDalam") && mc.includes("window.innerHeight * 0.45"), "v1.1.9: tombol kirim dicari di dalam kontainer komposer lalu paruh bawah layar");
+harus(mc.includes("reKirim") && mc.includes("send|run|submit"), "v1.1.9: regex kirim mencakup Generate/Dream/Create/Send/Run/Submit");
 harus(mc.includes("will-download") && mc.includes("HASIL-download-"), "unduhan browser Mage diarahkan ke folder (HASIL-download-*)");
 harus(mc.includes('fs.writeFileSync(path.join(dir, "REFERENSI-frame.png")'), "frame referensi ditulis ke folder (REFERENSI-frame.png)");
 harus(mc.includes("clipboard.writeText(promptFinal"), "prompt final tersalin ke clipboard (fallback manual)");

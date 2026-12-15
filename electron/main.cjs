@@ -1574,14 +1574,30 @@ function registerFSIpc() {
       }
     } catch {}
   };
-  // skrip otomasi mage.space — best-effort: unggah referensi (input file) → isi
-  // prompt (textarea/contenteditable) → klik Generate. Selector mage.space bisa
-  // berubah kapan pun — langkah yang tidak kena dilanjutkan MANUAL (prompt sudah
-  // di clipboard, frame sudah di folder; hasil tetap dipanen otomatis).
+  // skrip otomasi mage.space v1.1.9 — DIROMBAK setelah inspeksi DOM ASLI
+  // mage.space (browser headless): landing = halaman marketing; KOMPOSER
+  // (prompt + referensi) hanya ada di shell app utk pengguna LOGIN — komposer
+  // Mage gaya CHAT ("Ask for a video, an ad, a campaign, anything…"). Karena
+  // itu otomasinya multi-strategi + gerbang:
+  //  1) muat langsung https://www.mage.space/explore (shell app — bukan landing);
+  //  2) GERBANG: komposer dicari dgn skor (terlihat di viewport + bukan kartu
+  //     contoh di dalam <a>/<article> + terbesar) — BILA TIDAK KETEMU otomasi
+  //     TIDAK ditandai selesai → poll mencoba ulang tiap 15 dtk (login tersimpan
+  //     cukup sekali, persis alur coba-ulang Mivo v1.0.65);
+  //  3) prompt: React setter (textarea/input) ATAU execCommand insertText
+  //     (contenteditable) — diverifikasi dari nilai;
+  //  4) gambar referensi 3 strategi berurutan: SEMUA input[type=file] termasuk
+  //     TERSEMBUNYI → tombol Reference/Upload/Attach (klik nyata) → PASTE
+  //     ClipboardEvent + DROP DragEvent ke komposer (komposer gaya chat hampir
+  //     selalu menerima gambar dari clipboard);
+  //  5) kirim/generate: tombol di DALAM kontainer komposer dulu, lalu tombol di
+  //     PARUH BAWAH layar (aria Generate/Dream/Create/Send/Run/Submit) — klik
+  //     nyata + verifikasi; yang tidak kena dilanjutkan manual (prompt di
+  //     clipboard, frame di folder, hasil tetap dipanen otomatis).
   const skripOtomasiMage = (promptJson, imgJson) => `(async () => {
-    const res = { prompt: false, image: false, generate: false, catatan: [] };
+    const res = { komposer: false, prompt: false, image: false, generate: false, caraGambar: "", catatan: [] };
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const tampil = (e) => e && e.offsetParent !== null;
+    const tampil = (e) => { if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (e.offsetParent !== null || getComputedStyle(e).position === "fixed"); };
     const klikNyata = (el) => {
       if (!el) return false;
       const r = el.getBoundingClientRect();
@@ -1591,67 +1607,114 @@ function registerFSIpc() {
       }
       return true;
     };
-    const ungguh = (inp) => {
+    const fileDari = () => {
       const b64 = ${imgJson};
-      if (!inp || !b64) return false;
+      if (!b64) return null;
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const f = new File([bytes], "REFERENSI-frame.png", { type: "image/png" });
-      const dt = new DataTransfer();
-      dt.items.add(f);
-      inp.files = dt.files;
-      inp.dispatchEvent(new Event("change", { bubbles: true }));
-      return true;
+      return new File([bytes], "REFERENSI-frame.png", { type: "image/png" });
     };
-    try {
-      if (ungguh([...document.querySelectorAll('input[type="file"]')].filter(tampil)[0] || document.querySelector('input[type="file"]'))) {
-        res.image = true;
+    const kandidat = () => {
+      const els = [...document.querySelectorAll('textarea,[contenteditable="true"],[contenteditable=""],input[type="text"]')].filter((e) => tampil(e));
+      const dalam = els.filter((e) => { const r = e.getBoundingClientRect(); return r.y >= -50 && r.y < window.innerHeight && r.width >= 200; });
+      return (dalam.length ? dalam : els).filter((e) => !e.closest("a,article")).sort((a, z) => { const ra = a.getBoundingClientRect(); const rz = z.getBoundingClientRect(); return rz.width * rz.height - ra.width * ra.height; }).slice(0, 3);
+    };
+    const isiPrompt = (el, val) => {
+      try { el.focus(); } catch {}
+      if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") {
+        const proto = el.tagName === "TEXTAREA" ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, "value").set.call(el, val);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
       } else {
+        try { document.execCommand("insertText", false, val); } catch {}
+        if (!((el.textContent || "").indexOf(val.slice(0, 40)) >= 0)) {
+          el.textContent = val;
+          el.dispatchEvent(new InputEvent("input", { bubbles: true, data: val }));
+        }
+      }
+      return ((el.value || el.textContent || "") + "").length > 0;
+    };
+    const tempelGambar = (el) => {
+      const f = fileDari();
+      if (!f || !el) return false;
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(f);
+        el.focus();
+        el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
+        el.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt }));
+        return true;
+      } catch (e) { res.catatan.push("paste: " + e.message); return false; }
+    };
+    const unggahSemua = () => {
+      const f = fileDari();
+      if (!f) return false;
+      const inps = [...document.querySelectorAll('input[type="file"]')];
+      for (const inp of inps) {
         try {
-          const tm = [...document.querySelectorAll('button,[role="button"],label,span,div')].filter((e) => tampil(e) && /(add|upload|reference|attach|image)\\b/i.test((e.textContent || "").trim()) && (e.textContent || "").trim().length < 60);
-          tm.sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
-          if (tm[0]) { klikNyata(tm[0]); await sleep(1500); }
-        } catch {}
-        res.image = ungguh(document.querySelector('input[type="file"]'));
+          const dt = new DataTransfer();
+          dt.items.add(f);
+          inp.files = dt.files;
+          inp.dispatchEvent(new Event("change", { bubbles: true }));
+          if (inp.files && inp.files.length) { res.caraGambar = "input-file"; return true; }
+        } catch (e) {}
+      }
+      return false;
+    };
+    const reKirim = (b) => /^(generate|dream|create|send|run|submit)\\b/i.test((b.textContent || "").trim()) || /^(generate|dream|create|send|run|submit)/i.test(b.getAttribute("aria-label") || "");
+    const kirimDalam = (el) => {
+      let box = el;
+      for (let up = 0; up < 10 && box; up++) {
+        box = box.parentElement;
+        if (!box) break;
+        const bs = [...box.querySelectorAll('button,[role="button"]')].filter((b) => tampil(b) && reKirim(b));
+        if (bs.length) { bs.sort((a, z) => (a.textContent || "").length - (z.textContent || "").length); return bs; }
+      }
+      return [...document.querySelectorAll('button,[role="button"]')].filter((b) => tampil(b) && reKirim(b) && b.getBoundingClientRect().y > window.innerHeight * 0.45).sort((a, z) => (a.textContent || "").length - (z.textContent || "").length);
+    };
+    const tombolUnggah = () => [...document.querySelectorAll('button,[role="button"],label,span')].filter((e) => tampil(e) && /(reference|upload|attach|img2img|edit\\s*image|add\\s*image|photo)/i.test((e.getAttribute("aria-label") || "") + " " + (e.textContent || "").trim()) && ((e.textContent || "").trim() + (e.getAttribute("aria-label") || "")).length < 60);
+    try {
+      const val = ${promptJson};
+      for (let i = 0; i < 3 && !res.prompt; i++) {
+        const ks = kandidat();
+        if (!ks.length) break;
+        res.komposer = true;
+        res.prompt = isiPrompt(ks[0], val);
+        if (res.prompt) break;
+        await sleep(1500);
+      }
+    } catch (e) { res.catatan.push("prompt: " + e.message); }
+    if (!res.komposer) { res.catatan.push("komposer tidak ketemu (login dulu / halaman belum siap)"); return res; }
+    await sleep(800);
+    try {
+      res.image = unggahSemua();
+      if (!res.image) {
+        const tb = tombolUnggah()[0];
+        if (tb) { klikNyata(tb); await sleep(1500); res.image = unggahSemua(); if (res.image) res.caraGambar = "tombol+input"; }
+      }
+      if (!res.image) {
+        const ks = kandidat();
+        if (ks[0] && tempelGambar(ks[0])) { res.caraGambar = "paste-komposer"; res.image = true; }
       }
     } catch (e) { res.catatan.push("gambar: " + e.message); }
     await sleep(1500);
     try {
-      const val = ${promptJson};
-      for (let i = 0; i < 5 && !res.prompt && val; i++) {
-        const ta = [...document.querySelectorAll('textarea,[contenteditable="true"],[contenteditable=""],input[type="text"]')].filter(tampil)[0];
-        if (ta) {
-          if (ta.tagName === "TEXTAREA" || ta.tagName === "INPUT") {
-            const proto = ta.tagName === "TEXTAREA" ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
-            Object.getOwnPropertyDescriptor(proto, "value").set.call(ta, val);
-          } else { ta.textContent = val; }
-          ta.dispatchEvent(new Event("input", { bubbles: true }));
-          ta.dispatchEvent(new Event("change", { bubbles: true }));
-          res.prompt = true;
-        } else await sleep(2000);
-      }
-    } catch (e) { res.catatan.push("prompt: " + e.message); }
-    await sleep(600);
-    try {
-      const tombolGen = () => {
-        const k = [...document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]')].filter((e) => tampil(e) && /generate|create|dream/i.test((e.textContent || e.value || "").trim()) && (e.textContent || "").trim().length < 80);
-        k.sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
-        return k[0] || null;
-      };
-      const tb = tombolGen();
+      const ks = kandidat();
+      const tb = ks[0] ? kirimDalam(ks[0])[0] || null : null;
       if (tb) {
         try { tb.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
         await sleep(700);
-        const teks0 = (tb.textContent || "").trim();
+        const id0 = (tb.textContent || "").trim() + "|" + (tb.getAttribute("aria-label") || "");
         for (let i = 0; i < 3 && !res.generate; i++) {
           klikNyata(tb);
           await sleep(1500);
-          const el2 = tombolGen();
-          const teks2 = el2 ? (el2.textContent || "").trim() : "";
-          if (!el2 || el2.disabled || teks2 !== teks0) res.generate = true;
+          const el2 = kirimDalam(ks[0])[0];
+          const id2 = el2 ? (el2.textContent || "").trim() + "|" + (el2.getAttribute("aria-label") || "") : "";
+          if (!el2 || el2.disabled || id2 !== id0) res.generate = true;
         }
-      }
+      } else res.catatan.push("tombol kirim/generate tidak ketemu — klik manual (prompt di clipboard)");
     } catch (e) { res.catatan.push("generate: " + e.message); }
     try { window.__ncPanenT = Date.now(); } catch (e) {}
     return res;
@@ -1663,21 +1726,26 @@ function registerFSIpc() {
       if (!/mage\.space/i.test(url)) return;
       const o = mageWebOtomasi;
       if (o.selesai.has("otomasi")) return;
-      o.selesai.add("otomasi");
-      statusMage("🤖 Otomasi Mage dimulai: unggah referensi → isi prompt → Generate…", true);
       // pengamat mutasi SEBELUM otomasi — hanya img yang muncul/berubah src
       // SETELAH titik ini yang bisa dianggap hasil generasi (anti poster lama)
       try {
         const pasang = await mageWebWin.webContents.executeJavaScript(skripPanenBaru, true);
         if (pasang === "ok") statusMage("👀 Pengamat hasil terpasang — hanya gambar yang MUNCUL SETELAH otomasi yang dipanen", false);
       } catch {}
+      statusMage("🤖 Otomasi Mage dimulai: komposer → prompt → referensi → Generate…", true);
       const r = await mageWebWin.webContents.executeJavaScript(skripOtomasiMage(JSON.stringify(o.prompt || ""), JSON.stringify(o.imageB64 || "")), true);
-      if (r) {
-        statusMage(r.image ? "✓ Frame referensi terunggah ke mage.space" : "⚠ Unggah manual: klik tombol gambar/Image di mage.space → pilih REFERENSI-frame.png di folder NOVACUT-Mage", !!r.image);
-        statusMage(r.prompt ? "✓ Prompt terkirim otomatis" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!r.prompt);
-        statusMage(r.generate ? "✓ Tombol Generate diklik — menunggu gambar jadi (dipanen otomatis)…" : "⚠ Klik tombol Generate manual di mage.space (hasil tetap dipanen otomatis)", true);
-        if (Array.isArray(r.catatan) && r.catatan.length) statusMage("catatan: " + r.catatan.join("; "), false);
+      // GERBANG v1.1.9: otomasi TIDAK ditandai selesai bila komposer belum
+      // ketemu (login dulu / halaman lambat) → poll mencoba ulang tiap 15 dtk
+      // sampai komposer siap — persis perilaku coba-ulang Mivo v1.0.65
+      if (!r || !r.komposer) {
+        statusMage("⏳ Komposer mage.space belum ketemu — login dulu bila diminta (login tersimpan, cukup sekali) — otomasi mencoba ulang otomatis…", false);
+        return;
       }
+      o.selesai.add("otomasi");
+      statusMage(r.prompt ? "✓ Prompt terkirim otomatis ke komposer" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!r.prompt);
+      statusMage(r.image ? `✓ Frame referensi masuk (${r.caraGambar || "input file"})` : "⚠ Unggah manual: tombol gambar/Reference di mage.space → pilih REFERENSI-frame.png di folder NOVACUT-Mage (atau salin gambar dari folder → Ctrl+V langsung di komposer)", !!r.image);
+      statusMage(r.generate ? "✓ Tombol Generate/Send diklik — menunggu gambar jadi (dipanen otomatis)…" : "⚠ Klik tombol Generate/Send manual di mage.space (hasil tetap dipanen otomatis)", true);
+      if (Array.isArray(r.catatan) && r.catatan.length) statusMage("catatan: " + r.catatan.join("; "), false);
       await snapshotImgLamaMage();
     } catch (e) {
       statusMage("otomasi mage: " + String((e && e.message) || e).slice(0, 120), false);
@@ -1704,7 +1772,7 @@ function registerFSIpc() {
       if (mageWebWin && !mageWebWin.isDestroyed()) {
         // jalur pakai-ulang hanya untuk pembukaan MANUAL (tanpa otomasi)
         mageWebWin.focus();
-        mageWebWin.webContents.loadURL("https://mage.space/").catch(() => {});
+        mageWebWin.webContents.loadURL("https://www.mage.space/explore").catch(() => {});
       } else {
         mageWebWin = new BrowserWindow({
           width: 1280,
@@ -1742,7 +1810,7 @@ function registerFSIpc() {
           jalankanOtomasiMage();
         });
         mageWebWin.webContents.on("did-navigate-in-page", () => jalankanOtomasiMage());
-        mageWebWin.webContents.loadURL("https://mage.space/").catch(() => {});
+        mageWebWin.webContents.loadURL("https://www.mage.space/explore").catch(() => {});
       }
       statusMage(prompt || imageB64 ? "🌐 Browser Mage dibuka dalam app — otomasi menunggu halaman siap…" : "🌐 Browser Mage dibuka dalam app — login & Gems tersimpan (cukup sekali)", true);
       setTimeout(() => {
