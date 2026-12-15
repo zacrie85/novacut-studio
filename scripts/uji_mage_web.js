@@ -109,11 +109,21 @@ console.log("(F) v1.2.1 — model GPT Image 2.5 flare + prompt disamakan Mivo (l
 harus(mc.includes("const ekorFoto = /real photograph/i.test(mp)"), "pengaman ekor fotoreal TIDAK digandakan (handler Mivo & Mage)");
 harus((mc.match(/const ekorFoto/g) || []).length === 2, "pengaman ekor terpasang di DUA handler (mivo:bridge-start & mage:web-start)");
 harus(mc.includes("const pilihModel = async () =>"), "langkah pilih model di skrip otomasi Mage");
-harus(mc.includes("gpt\\\\s*image/i.test(nama(e))") && mc.includes("/flare/i.test(nama(e))"), "target model: GPT Image (utama) + Flare (didahulukan)");
+harus(mc.includes("gpt\\\\s*image\\\\s*2\\\\.5/i.test(nama(e)) && /flare/i.test(nama(e))"), "target model PERSIS 'GPT Image 2.5 Flare' (bukan 2.6 Flare 38 Gems / 2.5 Sunburst / GPT Image 2)");
 harus(mc.includes("await pilihModel();"), "pilih model dijalankan sebelum unggah/Generate");
 harus(mc.includes("Model Mage dipilih otomatis"), "status lapor model terpilih tampil di feed");
 harus(cov.includes("const ekorFotoreal = \" The result must look like a REAL PHOTOGRAPH (photorealistic)"), "ekor fotoreal didefinisikan di covers.ts");
 harus((cov.match(/promptPosterBridges/g) || []).length >= 3, "template Mivo dipakai BERSAMA Mivo & Mage (promptPosterBridges)");
 harus(cov.includes("ai?.mageWebStart?.(frameUrl, promptPosterBridges, size)"), "jembatan Mage memakai template judul+ekor (sama dgn Mivo)");
+
+console.log("(G) v1.2.2 — klik tak lagi terlalu cepat: alur manual pengguna (screenshot: kotak pencarian 'gpt' + daftar model; laporan: 'belum mengklik kolom pencarian dan tidak memasukan kata kunci GPT'):");
+harus(mc.includes("v1.2.2: PILIH MODEL ALUR MANUAL PENGGUNA"), "header v1.2.2 di skrip otomasi");
+harus(mc.includes("const kotakCari = () =>"), "KOTAK PENCARIAN model dicari di daftar (input visible)");
+harus(mc.includes('set.call(kotak, "gpt")'), "kata kunci 'gpt' DIKETIK ke kotak pencarian (alur manual pengguna)");
+harus(mc.includes("for (let i = 0; i < 8 && !target; i++) { await sleep(700); target = opsiGPT(); }"), "hasil pencarian di-POLL (8×700ms) — bukan sleep tetap yang terlalu cepat");
+harus(mc.includes("for (let coba = 0; coba < 3 && !res.model; coba++)"), "pemilihan model DIULANG sampai 3× bila belum berhasil");
+harus(mc.includes("klik terkirim tapi pemicu masih"), "VERIFIKASI baca balik tombol model setelah klik opsi");
+harus(mc.includes("tetap bawaan setelah 3 coba"), "pesan akhir jelas bila 3 coba gagal (poster tetap dibuat, pilih manual)");
+harus(mc.includes("target.scrollIntoView({ block: \"center\" })"), "opsi digulir ke tengah sebelum diklik");
 
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);

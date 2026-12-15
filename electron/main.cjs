@@ -1688,24 +1688,57 @@ function registerFSIpc() {
       return [...document.querySelectorAll('button,[role="button"]')].filter((b) => tampil(b) && reKirim(b) && b.getBoundingClientRect().y > window.innerHeight * 0.45).sort((a, z) => (a.textContent || "").length - (z.textContent || "").length);
     };
     const tombolUnggah = () => [...document.querySelectorAll('button,[role="button"],label,span')].filter((e) => tampil(e) && /(reference|upload|attach|img2img|edit\\s*image|add\\s*image|photo)/i.test((e.getAttribute("aria-label") || "") + " " + (e.textContent || "").trim()) && ((e.textContent || "").trim() + (e.getAttribute("aria-label") || "")).length < 60);
+    // v1.2.2: PILIH MODEL ALUR MANUAL PENGGUNA, PELAN & TERVERIFIKASI — laporan
+    // pengguna: "proses klik nya sangat cepat sehingga belum mengklik kolom
+    // pencarian dan tidak memasukan kata kunci GPT dan tidak memilih GPT Image
+    // 2.5 Flare". Kini: klik pemicu → TUNGGU daftar/opsi muncul (polling, bukan
+    // sleep tetap) → ketik "gpt" di KOTAK PENCARIAN → klik PERSIS "GPT Image 2.5
+    // Flare" (PENTING: /2\.5/ + /flare/ keduanya — dulu find(/flare/) bisa salah
+    // klik "GPT Image 2.6 Flare" yang 38 Gems! 2.5 Flare hanya 9 Gems) →
+    // VERIFIKASI baca balik tombol model → bila masih Mango/bukan 2.5 Flare,
+    // ULANGI sampai 3× dengan jeda. Cukup 9 Gems per poster.
     const pilihModel = async () => {
-      try {
-        const nama = (e) => (((e.getAttribute && (e.getAttribute("aria-label") || "")) || "") + " " + (e.textContent || "")).trim().replace(/\\s+/g, " ");
-        const pemicu = [...document.querySelectorAll('button,[role="button"],[role="combobox"],[class*="trigger"]')].filter((e) => tampil(e) && /(mango|gpt\\s*image|pilih\\s*model)/i.test(nama(e)) && nama(e).length < 45).sort((a, z) => nama(a).length - nama(z).length)[0];
-        if (!pemicu) { res.catatan.push("model: tombol model tidak ketemu — dipakai bawaan"); return; }
-        klikNyata(pemicu);
-        await sleep(900);
-        const daftar = [...document.querySelectorAll('[role="option"],[role="menuitem"],[role="listbox"] *,li,[class*="item"],button,div')].filter((e) => tampil(e) && /gpt\\s*image/i.test(nama(e)) && nama(e).length < 70);
-        const target = daftar.find((e) => /flare/i.test(nama(e))) || daftar.sort((a, z) => nama(a).length - nama(z).length)[0];
-        if (target) {
+      const nama = (e) => (((e.getAttribute && (e.getAttribute("aria-label") || "")) || "") + " " + (e.textContent || "")).trim().replace(/\\s+/g, " ");
+      const tombolModel = () => [...document.querySelectorAll('button,[role="button"],[role="combobox"],[class*="trigger"]')].filter((e) => tampil(e) && /(mango|gpt\\s*image|pilih\\s*model)/i.test(nama(e)) && nama(e).length < 45).sort((a, z) => nama(a).length - nama(z).length)[0];
+      const kotakCari = () => [...document.querySelectorAll('input[type="text"],input[type="search"],input:not([type])')].filter((e) => tampil(e) && String(e.value || "").length < 200 && e.getBoundingClientRect().y > window.innerHeight * 0.35 && e.getBoundingClientRect().width > 80).sort((a, z) => z.getBoundingClientRect().y - a.getBoundingClientRect().y)[0];
+      const opsiGPT = () => [...document.querySelectorAll('[role="option"],[role="menuitem"],li,[class*="item"],button,div')].filter((e) => tampil(e) && /gpt\\s*image\\s*2\\.5/i.test(nama(e)) && /flare/i.test(nama(e)) && nama(e).length < 120).sort((a, z) => nama(a).length - nama(z).length)[0];
+      for (let coba = 0; coba < 3 && !res.model; coba++) {
+        try {
+          const pemicu = tombolModel();
+          if (!pemicu) { res.catatan.push("model coba " + (coba + 1) + ": tombol model belum ada — menunggu"); await sleep(2500); continue; }
+          klikNyata(pemicu);
+          await sleep(1200);
+          let target = opsiGPT();
+          if (!target) {
+            const kotak = kotakCari();
+            if (kotak) {
+              try {
+                kotak.focus();
+                const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+                set.call(kotak, "gpt");
+                kotak.dispatchEvent(new Event("input", { bubbles: true }));
+                kotak.dispatchEvent(new Event("change", { bubbles: true }));
+              } catch (e) { res.catatan.push("model: ketik pencarian gagal (" + (e.message || e) + ")"); }
+              for (let i = 0; i < 8 && !target; i++) { await sleep(700); target = opsiGPT(); }
+            }
+          }
+          if (!target) {
+            res.catatan.push("model coba " + (coba + 1) + ": daftar/opsi GPT Image 2.5 Flare tidak ketemu");
+            try { document.activeElement && document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); document.body && document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); } catch {}
+            await sleep(1500);
+            continue;
+          }
+          try { target.scrollIntoView({ block: "center" }); } catch {}
+          await sleep(500);
           klikNyata(target);
-          res.model = nama(target).slice(0, 60);
-          await sleep(700);
-        } else {
-          res.catatan.push("model: GPT Image tidak ada di daftar — dipakai bawaan");
-          try { document.activeElement && document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); } catch {}
-        }
-      } catch (e) { res.catatan.push("model: " + e.message); }
+          await sleep(1500);
+          // VERIFIKASI BACA BALIK: tombol model kini harus berbunyi "GPT Image 2.5 Flare"
+          const cek = tombolModel();
+          if (cek && /gpt\\s*image\\s*2\\.5/i.test(nama(cek)) && /flare/i.test(nama(cek))) res.model = nama(cek).slice(0, 60);
+          else res.catatan.push("model coba " + (coba + 1) + ": klik terkirim tapi pemicu masih '" + (cek ? nama(cek).slice(0, 30) : "?") + "' — diulang");
+        } catch (e) { res.catatan.push("model: " + (e.message || e)); await sleep(1200); }
+      }
+      if (!res.model) res.catatan.push("model: tetap bawaan setelah 3 coba — pilih GPT Image 2.5 Flare manual di mage.space (poster tetap dibuat)");
     };
     try {
       const val = ${promptJson};
