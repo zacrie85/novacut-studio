@@ -1555,42 +1555,40 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
       };
       return mivoGiliran(giliranMivo);
     }
-    // v1.1.8: JEMBATAN MAGE WEB — start (folder NOVACUT-Mage + clipboard + buka
-    // mage.space dalam app) lalu poll hasil tiap 3 dtk, maks 12 menit. Antrean
-    // giliran global mivoGiliran yang SAMA dipakai → satu browser dalam app pada
-    // satu waktu, poster batch diproses berurutan satu per satu (ala Mivo).
-    if (provider === "mageweb" && window.novacutAI?.mageWebStart) {
-      // v1.1.8: konstanta lokal — TS tak bisa menurunkan window.novacutAI ke
-      // dalam closure (pola lama Mivo menimbulkan 4 error TS; cabang baru bersih)
-      const ai = window.novacutAI;
-      const giliranMage = async (): Promise<string | null> => {
-        const st = await ai.mageWebStart?.(frameUrl, prompt, size);
-        if (!st?.ok) {
-          _kesalahanPosterAI = terjemahkanKesalahanAI(String(st?.error || "jembatan Mage Web gagal dimulai"));
+    // v1.2.0: helper JEMBATAN MAGE WEB — diekstrak dari cabang mageweb supaya
+    // JARING PENGAMAN "Z.ai gagal → Mage Web" di bawah memakai logika yang SAMA
+    // (start → folder+clipboard+buka mage.space → poll tiap 3 dtk → maks 12 mnt,
+    // semua dibungkus antrean giliran global mivoGiliran).
+    const ai = window.novacutAI;
+    const viaMageWeb = async (): Promise<string | null> => {
+      const st = await ai?.mageWebStart?.(frameUrl, prompt, size);
+      if (!st?.ok) {
+        _kesalahanPosterAI = terjemahkanKesalahanAI(String(st?.error || "jembatan Mage Web gagal dimulai"));
+        _jalurPosterAI = "";
+        return null;
+      }
+      _jalurPosterAI = "mage-web";
+      const t0 = Date.now();
+      while (Date.now() - t0 < 12 * 60 * 1000) {
+        await new Promise((r) => setTimeout(r, 3000));
+        const p = await ai?.mageWebPoll?.(st.id || "");
+        if (p?.done) {
+          if (p.image) {
+            _kesalahanPosterAI = "";
+            _alasanJalur = "";
+            return p.image;
+          }
+          _kesalahanPosterAI = terjemahkanKesalahanAI(String(p.error || "jembatan Mage Web gagal"));
           _jalurPosterAI = "";
           return null;
         }
-        _jalurPosterAI = "mage-web";
-        const t0 = Date.now();
-        while (Date.now() - t0 < 12 * 60 * 1000) {
-          await new Promise((r) => setTimeout(r, 3000));
-          const p = await ai.mageWebPoll?.(st.id || "");
-          if (p?.done) {
-            if (p.image) {
-              _kesalahanPosterAI = "";
-              _alasanJalur = "";
-              return p.image;
-            }
-            _kesalahanPosterAI = terjemahkanKesalahanAI(String(p.error || "jembatan Mage Web gagal"));
-            _jalurPosterAI = "";
-            return null;
-          }
-        }
-        _kesalahanPosterAI = terjemahkanKesalahanAI("waktu tunggu jembatan Mage Web habis (12 menit)");
-        _jalurPosterAI = "";
-        return null;
-      };
-      return mivoGiliran(giliranMage);
+      }
+      _kesalahanPosterAI = terjemahkanKesalahanAI("waktu tunggu jembatan Mage Web habis (12 menit)");
+      _jalurPosterAI = "";
+      return null;
+    };
+    if (provider === "mageweb" && ai?.mageWebStart) {
+      return mivoGiliran(viaMageWeb);
     }
     const res = await Promise.race([
       // v1.0.52: opts.bgOnly → main process langsung txt2img (plate latar kosong);
@@ -1600,6 +1598,10 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
       new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
     ]);
     if (res === null) {
+      // v1.2.0: JARING PENGAMAN — waktu tunggu Z.ai habis → LANJUT OTOMATIS ke
+      // Mage Web (browser terbuka, semi-otomatis ala Mivo) — poster tidak lagi
+      // mati diam-diam di frame klasik.
+      if (provider === "zai" && ai?.mageWebStart) return mivoGiliran(viaMageWeb);
       _kesalahanPosterAI = terjemahkanKesalahanAI(`waktu tunggu AI habis (>${Math.round(timeoutMs / 1000)} dtk)`);
       return null;
     }
@@ -1612,6 +1614,14 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
       return res.image;
     }
     _kesalahanPosterAI = terjemahkanKesalahanAI(String(res?.error || ""));
+    // v1.2.0: JARING PENGAMAN — Z.ai gagal (paket SDK tak terpasang dalam
+    // installer, kunci salah, saldo habis, dsb.) → LANJUT OTOMATIS ke Mage Web:
+    // browser mage.space terbuka sendiri, prompt + gambar referensi diisi
+    // otomatis, hasil dipanen otomatis — persis alur Mivo. Ini yang membuat
+    // laporan "browser tidak terbuka + Poster AI gagal (Cannot find package
+    // z-ai-web-dev-sdk)" mustahil terulang: apa pun yang terjadi pada Z.ai,
+    // poster tetap dibuat lewat Mage Web.
+    if (provider === "zai" && ai?.mageWebStart) return mivoGiliran(viaMageWeb);
     _jalurPosterAI = "";
     return null;
   } catch (err) {

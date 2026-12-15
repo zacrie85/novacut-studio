@@ -40,6 +40,16 @@ harus(mc.includes("unggahSemua"), "v1.1.9: SEMUA input[type=file] dicoba termasu
 harus(mc.includes("Komposer mage.space belum ketemu"), "v1.1.9: GERBANG otomasi — komposer belum siap → status tunggu, tidak ditandai selesai");
 harus(mc.includes("kirimDalam") && mc.includes("window.innerHeight * 0.45"), "v1.1.9: tombol kirim dicari di dalam kontainer komposer lalu paruh bawah layar");
 harus(mc.includes("reKirim") && mc.includes("send|run|submit"), "v1.1.9: regex kirim mencakup Generate/Dream/Create/Send/Run/Submit");
+
+console.log("(A2) v1.2.0 — laporan pengguna: browser tidak terbuka + 'Cannot find package z-ai-web-dev-sdk':");
+harus(mc.includes('j.provider === "mageweb" ? "mageweb"'), "AKAR 1 DIPERBAIKI: readAIPrefs mengenali mageweb (dulu dibaca balik jadi zai)");
+harus(mc.includes('app.isPackaged ? "mageweb" : "zai"'), "AKAR 1b: bawaan provider build DESKTOP = mageweb (tanpa kunci API, langsung jalan)");
+harus(mc.includes("Mesin poster Z.ai tidak terpasang dalam build desktop"), "AKAR 2: pesan jelas saat paket SDK hilang (bukan mentah 'Cannot find package')");
+const cov = baca("src/lib/editor/covers.ts");
+harus(cov.includes("viaMageWeb"), "AKAR 3a: helper Mage Web diekstrak (dipakai 2 jalur)");
+harus((cov.match(/provider === "zai" && ai\?\.mageWebStart\) return mivoGiliran\(viaMageWeb\)/g) || []).length >= 2, "AKAR 3b: JARING PENGAMAN — Z.ai gagal ATAU timeout → lanjut OTOMATIS ke Mage Web (browser terbuka)");
+const yml = baca("electron-builder.yml");
+harus(yml.includes("node_modules/z-ai-web-dev-sdk/**/*"), "AKAR 4: z-ai-web-dev-sdk masuk ASAR (dulu '!node_modules/**/*' membuang semua deps)");
 harus(mc.includes("will-download") && mc.includes("HASIL-download-"), "unduhan browser Mage diarahkan ke folder (HASIL-download-*)");
 harus(mc.includes('fs.writeFileSync(path.join(dir, "REFERENSI-frame.png")'), "frame referensi ditulis ke folder (REFERENSI-frame.png)");
 harus(mc.includes("clipboard.writeText(promptFinal"), "prompt final tersalin ke clipboard (fallback manual)");
@@ -71,11 +81,11 @@ harus(fb.includes("onMageWebStatus?: (cb:"), "tipe bridge: onMageWebStatus");
 console.log("(C) covers.ts — provider mageweb + antrean giliran yang SAMA dgn Mivo:");
 const cv = baca("src/lib/editor/covers.ts");
 harus(cv.includes('prefs?.provider === "mageweb" ? "mageweb"'), "pemetaan provider mageweb di aiPosterizeDataURL");
-harus(cv.includes('if (provider === "mageweb" && window.novacutAI?.mageWebStart)'), "cabang jembatan Mage Web");
-harus(cv.includes("ai.mageWebPoll?.(st.id || \"\")"), "poll hasil tiap 3 dtk");
+harus(cv.includes('if (provider === "mageweb" && ai?.mageWebStart)'), "cabang jembatan Mage Web (v1.2.0: helper viaMageWeb)");
+harus(cv.includes("ai?.mageWebPoll?.(st.id || \"\")"), "poll hasil tiap 3 dtk (v1.2.0: viaMageWeb)");
 harus(cv.includes('_jalurPosterAI = "mage-web"'), "jalur sukses dicatat = mage-web");
 harus(cv.includes("waktu tunggu jembatan Mage Web habis (12 menit)"), "batas 12 menit di renderer");
-harus(cv.includes("return mivoGiliran(giliranMage);"), "antrean giliran global Mivo dipakai (satu browser pada satu waktu)");
+harus((cv.match(/return mivoGiliran\(viaMageWeb\)/g) || []).length >= 2, "antrean giliran global Mivo dipakai (cabang mageweb + jaring pengaman zai)");
 harus(cv.includes('prefs?.provider === "mivo" || prefs?.provider === "mageweb"'), "providerPosterMivo juga True utk mageweb (pratinjau tak buka browser)");
 
 console.log("(D) AIKeyCard — UI pill + kartu Mage Web:");

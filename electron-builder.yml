@@ -10,6 +10,11 @@ files:
   - package.json
   - "!node_modules/**/*"
   - "!**/*.map"
+  # v1.2.0: Mesin poster Z.ai dimasukkan kembali ke asar — dulu "!node_modules/**/*"
+  # membuang SEMUA deps → import("z-ai-web-dev-sdk") di main.cjs gagal dengan
+  # "Cannot find package" pada build desktop. Paket ini TANPA dependencies dan
+  # hanya ±112 KB. (Deps renderer lain tetap di-bundle Next ke out/ — tak perlu.)
+  - node_modules/z-ai-web-dev-sdk/**/*
 asar: true
 npmRebuild: false
 compression: maximum

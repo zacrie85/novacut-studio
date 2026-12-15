@@ -478,12 +478,21 @@ function registerFSIpc() {
     }
   };
   const readAIPrefs = () => {
+    // v1.2.0: bawaan penyedia — build DESKTOP tidak punya kredensial Z.ai (dan
+    // dulu bahkan tak punya paket SDK di dalam asar) → bawaan MAGE WEB (tanpa
+    // kunci API, langsung jalan); dev tetap zai (kredensial sandbox ada).
+    const bawaan = app.isPackaged ? "mageweb" : "zai";
     try {
       const j = JSON.parse(fs.readFileSync(prefsPath, "utf-8"));
       // v1.0.61: "mivo" juga dikenali saat dibaca (dulu jatuh ke "zai")
-      return { provider: j.provider === "cloudflare" ? "cloudflare" : j.provider === "mage" ? "mage" : j.provider === "minimax" ? "minimax" : j.provider === "mivo" ? "mivo" : "zai", quality: j.quality === "standard" ? "standard" : "hd" };
+      // v1.2.0: "mageweb" JUGA dikenali saat dibaca — BUG v1.1.8: handler SIMPAN
+      // menerima mageweb tapi handler BACA melupakannya → pilihan "Mage Web"
+      // pengguna dibaca balik sebagai "zai" → poster selalu jatuh ke jalur Z.ai
+      // (paket SDK tak terpasang dalam asar) → "Cannot find package" + browser
+      // Mage TAK PERNAH terbuka. Persis laporan pengguna v1.2.0.
+      return { provider: j.provider === "cloudflare" ? "cloudflare" : j.provider === "mage" ? "mage" : j.provider === "minimax" ? "minimax" : j.provider === "mivo" ? "mivo" : j.provider === "mageweb" ? "mageweb" : j.provider === "zai" ? "zai" : bawaan, quality: j.quality === "standard" ? "standard" : "hd" };
     } catch {
-      return { provider: "zai", quality: "hd" };
+      return { provider: bawaan, quality: "hd" };
     }
   };
   const cfRun = async (cf, model, body, timeoutMs = 120000) => {
@@ -2274,7 +2283,16 @@ function registerFSIpc() {
       if (!b64) return { ok: false, error: lastAIPosterError || "respons AI kosong" };
       return { ok: true, image: `data:image/png;base64,${b64}`, via: "sdk" };
     } catch (err) {
-      return { ok: false, error: (lastAIPosterError || String((err && err.message) || err)).slice(0, 200) };
+      const pesan = String((err && err.message) || err);
+      // v1.2.0: sebab JELAS bila paket SDK hilang dari installer (build desktop)
+      const hilang = /Cannot find package.{0,40}z-ai-web-dev-sdk/i.test(pesan);
+      return {
+        ok: false,
+        error: (hilang
+          ? "Mesin poster Z.ai tidak terpasang dalam build desktop — LANJUT OTOMATIS ke Mage Web (browser · Gems gratis), atau pilih Mage Web di kartu Mesin Poster AI"
+          : lastAIPosterError || pesan
+        ).slice(0, 200),
+      };
     }
   });
 
