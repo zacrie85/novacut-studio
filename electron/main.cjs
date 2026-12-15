@@ -908,10 +908,14 @@ function registerFSIpc() {
     try {
       const dir = mivoDir();
       const { textFree: mf, prompt: mp } = bersihTextFree(String(payload?.prompt || ""));
+      // v1.2.1: ekor fotoreal TIDAK DIGANDAKAN — template Mivo/Mage v1.2.1 dari
+      // covers.ts sudah membawa ekor "REAL PHOTOGRAPH…" bila judul tersedia;
+      // tambahkan hanya bila belum ada.
+      const ekorFoto = /real photograph/i.test(mp) ? "" : ` The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.`;
       const promptFinal =
         mp +
         (mf ? ` ${aturanTanpaTeks}` : "") +
-        ` The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.`;
+        ekorFoto;
       // frame referensi ditulis ke folder (awalan REFERENSI- agar tak dianggap hasil)
       const src = String(payload?.image || "");
       const b64 = src.startsWith("data:") ? src.slice(src.indexOf(",") + 1) : "";
@@ -1684,6 +1688,25 @@ function registerFSIpc() {
       return [...document.querySelectorAll('button,[role="button"]')].filter((b) => tampil(b) && reKirim(b) && b.getBoundingClientRect().y > window.innerHeight * 0.45).sort((a, z) => (a.textContent || "").length - (z.textContent || "").length);
     };
     const tombolUnggah = () => [...document.querySelectorAll('button,[role="button"],label,span')].filter((e) => tampil(e) && /(reference|upload|attach|img2img|edit\\s*image|add\\s*image|photo)/i.test((e.getAttribute("aria-label") || "") + " " + (e.textContent || "").trim()) && ((e.textContent || "").trim() + (e.getAttribute("aria-label") || "")).length < 60);
+    const pilihModel = async () => {
+      try {
+        const nama = (e) => (((e.getAttribute && (e.getAttribute("aria-label") || "")) || "") + " " + (e.textContent || "")).trim().replace(/\\s+/g, " ");
+        const pemicu = [...document.querySelectorAll('button,[role="button"],[role="combobox"],[class*="trigger"]')].filter((e) => tampil(e) && /(mango|gpt\\s*image|pilih\\s*model)/i.test(nama(e)) && nama(e).length < 45).sort((a, z) => nama(a).length - nama(z).length)[0];
+        if (!pemicu) { res.catatan.push("model: tombol model tidak ketemu — dipakai bawaan"); return; }
+        klikNyata(pemicu);
+        await sleep(900);
+        const daftar = [...document.querySelectorAll('[role="option"],[role="menuitem"],[role="listbox"] *,li,[class*="item"],button,div')].filter((e) => tampil(e) && /gpt\\s*image/i.test(nama(e)) && nama(e).length < 70);
+        const target = daftar.find((e) => /flare/i.test(nama(e))) || daftar.sort((a, z) => nama(a).length - nama(z).length)[0];
+        if (target) {
+          klikNyata(target);
+          res.model = nama(target).slice(0, 60);
+          await sleep(700);
+        } else {
+          res.catatan.push("model: GPT Image tidak ada di daftar — dipakai bawaan");
+          try { document.activeElement && document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); } catch {}
+        }
+      } catch (e) { res.catatan.push("model: " + e.message); }
+    };
     try {
       const val = ${promptJson};
       for (let i = 0; i < 3 && !res.prompt; i++) {
@@ -1697,6 +1720,7 @@ function registerFSIpc() {
     } catch (e) { res.catatan.push("prompt: " + e.message); }
     if (!res.komposer) { res.catatan.push("komposer tidak ketemu (login dulu / halaman belum siap)"); return res; }
     await sleep(800);
+    await pilihModel();
     try {
       res.image = unggahSemua();
       if (!res.image) {
@@ -1741,7 +1765,7 @@ function registerFSIpc() {
         const pasang = await mageWebWin.webContents.executeJavaScript(skripPanenBaru, true);
         if (pasang === "ok") statusMage("👀 Pengamat hasil terpasang — hanya gambar yang MUNCUL SETELAH otomasi yang dipanen", false);
       } catch {}
-      statusMage("🤖 Otomasi Mage dimulai: komposer → prompt → referensi → Generate…", true);
+      statusMage("🤖 Otomasi Mage dimulai: komposer → model → prompt → referensi → Generate…", true);
       const r = await mageWebWin.webContents.executeJavaScript(skripOtomasiMage(JSON.stringify(o.prompt || ""), JSON.stringify(o.imageB64 || "")), true);
       // GERBANG v1.1.9: otomasi TIDAK ditandai selesai bila komposer belum
       // ketemu (login dulu / halaman lambat) → poll mencoba ulang tiap 15 dtk
@@ -1752,6 +1776,8 @@ function registerFSIpc() {
       }
       o.selesai.add("otomasi");
       statusMage(r.prompt ? "✓ Prompt terkirim otomatis ke komposer" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!r.prompt);
+      // v1.2.1: lapor model yang dipilih otomatis (target: GPT Image 2.5 flare)
+      if (r.model) statusMage("✓ Model Mage dipilih otomatis: " + r.model, false);
       statusMage(r.image ? `✓ Frame referensi masuk (${r.caraGambar || "input file"})` : "⚠ Unggah manual: tombol gambar/Reference di mage.space → pilih REFERENSI-frame.png di folder NOVACUT-Mage (atau salin gambar dari folder → Ctrl+V langsung di komposer)", !!r.image);
       statusMage(r.generate ? "✓ Tombol Generate/Send diklik — menunggu gambar jadi (dipanen otomatis)…" : "⚠ Klik tombol Generate/Send manual di mage.space (hasil tetap dipanen otomatis)", true);
       if (Array.isArray(r.catatan) && r.catatan.length) statusMage("catatan: " + r.catatan.join("; "), false);
@@ -1840,10 +1866,14 @@ function registerFSIpc() {
     try {
       const dir = mageWebDir();
       const { textFree: mf, prompt: mp } = bersihTextFree(String(payload?.prompt || ""));
+      // v1.2.1: ekor fotoreal TIDAK DIGANDAKAN — template Mivo/Mage v1.2.1 dari
+      // covers.ts sudah membawa ekor "REAL PHOTOGRAPH…" bila judul tersedia;
+      // tambahkan hanya bila belum ada.
+      const ekorFoto = /real photograph/i.test(mp) ? "" : ` The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.`;
       const promptFinal =
         mp +
         (mf ? ` ${aturanTanpaTeks}` : "") +
-        ` The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.`;
+        ekorFoto;
       const src = String(payload?.image || "");
       const b64 = src.startsWith("data:") ? src.slice(src.indexOf(",") + 1) : "";
       // bersihkan folder NOVACUT-Mage tiap giliran (ala Mivo v1.0.64) — poster

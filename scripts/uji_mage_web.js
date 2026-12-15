@@ -105,4 +105,15 @@ console.log("(E) STATIS pendaftaran — suite ikut rilis:");
 const rel = baca("scripts/release.mjs");
 harus(rel.includes('"uji_mage_web"'), "uji_mage_web terdaftar di SUITES release.mjs");
 
+console.log("(F) v1.2.1 — model GPT Image 2.5 flare + prompt disamakan Mivo (laporan pengguna: model terpakai Mango 4 & prompt belum sama):");
+harus(mc.includes("const ekorFoto = /real photograph/i.test(mp)"), "pengaman ekor fotoreal TIDAK digandakan (handler Mivo & Mage)");
+harus((mc.match(/const ekorFoto/g) || []).length === 2, "pengaman ekor terpasang di DUA handler (mivo:bridge-start & mage:web-start)");
+harus(mc.includes("const pilihModel = async () =>"), "langkah pilih model di skrip otomasi Mage");
+harus(mc.includes("gpt\\\\s*image/i.test(nama(e))") && mc.includes("/flare/i.test(nama(e))"), "target model: GPT Image (utama) + Flare (didahulukan)");
+harus(mc.includes("await pilihModel();"), "pilih model dijalankan sebelum unggah/Generate");
+harus(mc.includes("Model Mage dipilih otomatis"), "status lapor model terpilih tampil di feed");
+harus(cov.includes("const ekorFotoreal = \" The result must look like a REAL PHOTOGRAPH (photorealistic)"), "ekor fotoreal didefinisikan di covers.ts");
+harus((cov.match(/promptPosterBridges/g) || []).length >= 3, "template Mivo dipakai BERSAMA Mivo & Mage (promptPosterBridges)");
+harus(cov.includes("ai?.mageWebStart?.(frameUrl, promptPosterBridges, size)"), "jembatan Mage memakai template judul+ekor (sama dgn Mivo)");
+
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);

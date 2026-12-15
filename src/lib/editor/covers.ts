@@ -1507,6 +1507,15 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
     const quality = prefs?.quality === "standard" ? "standard" : "hd";
     // v1.0.56: JEMBATAN MIVO — start (folder+clipboard+buka Mivo) lalu poll hasil
     // dari folder NOVACUT-Mivo tiap 3 dtk, maks 12 menit (bukan Promise.race AI).
+    // v1.2.1: PROMPT SATU UNTUK MIVO & MAGE WEB — permintaan pengguna: "prompt
+    // nya harus nya disamakan dengan promp yang di pakai di mivo … The result
+    // must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime,
+    // no illustration, no 3D render." Template (judul otomatis) + ekor fotoreal
+    // dipakai BERSAMA dua jembatan; main.cjs Mage punya pengaman anti ekor ganda.
+    const ekorFotoreal = " The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.";
+    const promptPosterBridges = opts?.judul
+      ? `buat gambar ini menjadi sebuah poster untuk film dengan judul "${String(opts.judul).replace(/["\\]/g, "").trim().slice(0, 300)}" dengan huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh${ekorFotoreal}`
+      : prompt;
     if (provider === "mivo" && window.novacutAI?.mivoBridgeStart) {
       // v1.0.60: pilihan model Mivo (localStorage novacut.mivoModel — diatur di
       // kartu AI: film → FLUX Klein, musik → Minimax H3) dibawa ke Studio Mivo
@@ -1518,9 +1527,7 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
       // judul video tersedia (opts.judul dari exporter), prompt yang dikirim ke
       // studio Mivo memakai template PERSIS permintaan pengguna dgn judul video
       // diisi otomatis (kutip di judul dibuang agar aman di dalam template).
-      const promptMivo = opts?.judul
-        ? `buat gambar ini menjadi sebuah poster untuk film dengan judul "${String(opts.judul).replace(/["\\]/g, "").trim().slice(0, 300)}" dengan huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh`
-        : prompt;
+      const promptMivo = promptPosterBridges;
       // v1.0.63: giliranMivo — seluruh proses start→poll→panen dibungkus antrean
       // global mivoGiliran: mulai HANYA setelah poster Mivo sebelumnya selesai.
       // frameUrl/promptMivo/modelMivo milik panggilan ini dibawa utuh ke
@@ -1561,7 +1568,7 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
     // semua dibungkus antrean giliran global mivoGiliran).
     const ai = window.novacutAI;
     const viaMageWeb = async (): Promise<string | null> => {
-      const st = await ai?.mageWebStart?.(frameUrl, prompt, size);
+      const st = await ai?.mageWebStart?.(frameUrl, promptPosterBridges, size);
       if (!st?.ok) {
         _kesalahanPosterAI = terjemahkanKesalahanAI(String(st?.error || "jembatan Mage Web gagal dimulai"));
         _jalurPosterAI = "";
