@@ -57,7 +57,7 @@ interface NovacutAI {
   setMageKey?: (apiKey: string) => Promise<{ ok: boolean; error?: string }>;
   getMageKeyStatus?: () => Promise<{ hasKey: boolean }>;
   clearMageKey?: () => Promise<{ ok: boolean; error?: string }>;
-  testMageKey?: () => Promise<{ ok: boolean; error?: string }>;
+  testMageKey?: () => Promise<{ ok: boolean; error?: string; gems?: number }>; // v1.1.7: + saldo Gems bila tersedia
   openMageAPI?: () => Promise<{ ok: boolean; error?: string }>;
   // v1.0.55: penyedia ke-4 MiniMax H3 (platform.minimax.io — mesin "Minimax H3" di mivo.com)
   setMiniMaxKey?: (apiKey: string) => Promise<{ ok: boolean; error?: string }>;

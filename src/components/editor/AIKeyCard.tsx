@@ -145,7 +145,7 @@ export default function AIKeyCard() {
     if (r?.ok) {
       setHasMage(true);
       setMageKey("");
-      setMsg({ ok: true, text: "Kunci Mage tersimpan di PC ini. Poster kini via gpt-image-2.5-flare (±9 Gems ≈ Rp145/gambar)." });
+      setMsg({ ok: true, text: "Kunci Mage tersimpan di PC ini. Poster via mage.space — coba otomatis model lama (±9 Gems), bila sudah dipensiunkan pakai flux2 (±40 Gems)." });
     } else {
       setMsg({ ok: false, text: r?.error || "Gagal menyimpan kunci." });
     }
@@ -156,7 +156,7 @@ export default function AIKeyCard() {
     setMsg(null);
     const r = await window.novacutAI?.testMageKey?.();
     setBusy(false);
-    setMsg(r?.ok ? { ok: true, text: "Koneksi Mage OK — kunci valid (tes tanpa memakai Gems)." } : { ok: false, text: r?.error || "Koneksi gagal." });
+    setMsg(r?.ok ? { ok: true, text: r?.gems != null ? `Koneksi Mage OK — kunci valid & API aktif (saldo ±${r.gems} Gems).` : "Koneksi Mage OK — kunci valid & API aktif (tes tanpa memakai Gems)." } : { ok: false, text: r?.error || "Koneksi gagal." });
   };
   const hapusMage = async () => {
     if (busy) return;
@@ -206,14 +206,14 @@ export default function AIKeyCard() {
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300/90">Mesin Poster AI</div>
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${provider === "cloudflare" ? (hasCF ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300") : provider === "mage" ? (hasMage ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400") : provider === "minimax" ? (hasMiniMax ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400") : provider === "mivo" ? "bg-emerald-500/15 text-emerald-300" : hasKey ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400"}`}>
-          {provider === "cloudflare" ? (hasCF ? "● CF siap (gratis)" : "○ CF belum diisi") : provider === "mage" ? (hasMage ? "● Mage siap (±Rp145)" : "○ Mage belum ada kunci") : provider === "minimax" ? (hasMiniMax ? "● MiniMax siap (mesin Mivo)" : "○ MiniMax belum ada kunci") : provider === "mivo" ? "● Jembatan Mivo siap (QRIS)" : hasKey ? "● Kunci Z.ai aktif" : "○ Z.ai belum ada kunci"}
+          {provider === "cloudflare" ? (hasCF ? "● CF siap (gratis)" : "○ CF belum diisi") : provider === "mage" ? (hasMage ? "● Mage siap (per gambar)" : "○ Mage belum ada kunci") : provider === "minimax" ? (hasMiniMax ? "● MiniMax siap (mesin Mivo)" : "○ MiniMax belum ada kunci") : provider === "mivo" ? "● Jembatan Mivo siap (QRIS)" : hasKey ? "● Kunci Z.ai aktif" : "○ Z.ai belum ada kunci"}
         </span>
       </div>
 
       <div className="flex flex-wrap gap-1.5">
         <button onClick={() => gantiProvider("zai")} className={pill(provider === "zai")}>Z.ai (±Rp250/poster)</button>
         <button onClick={() => gantiProvider("cloudflare")} className={pill(provider === "cloudflare")}>Cloudflare (GRATIS)</button>
-        <button onClick={() => gantiProvider("mage")} className={pill(provider === "mage")}>Mage (±Rp145/poster)</button>
+        <button onClick={() => gantiProvider("mage")} className={pill(provider === "mage")}>Mage (mage.space)</button>
         <button onClick={() => gantiProvider("minimax")} className={pill(provider === "minimax")}>MiniMax H3 (mesin Mivo)</button>
         <button onClick={() => gantiProvider("mivo")} className={pill(provider === "mivo")}>Mivo (QRIS · semi-otomatis)</button>
       </div>
@@ -281,7 +281,7 @@ export default function AIKeyCard() {
         ) : hasMage ? (
           <>
             <div className="text-[10px] leading-relaxed text-gray-500">
-              Poster via <b className="text-fuchsia-300/90">gpt-image-2.5-flare di mage.space</b> — frame videomu dikirim utuh (img2img), teks tetap ditulis aplikasi. Harga <b>±9 Gems ≈ Rp145/gambar</b> — bayar per gambar, tanpa langganan; generasi gagal dikembalikan otomatis.
+              Poster via <b className="text-fuchsia-300/90">mage.space</b> — frame videomu dikirim utuh (img2img), teks tetap ditulis aplikasi. Coba otomatis: <b>gpt-image-2.5-flare (±9 Gems)</b> → bila model sudah dipensiunkan Mage, <b>flux2 (±40 Gems)</b>; generasi gagal dikembalikan otomatis. PENTING: bonus Gems pendaftaran hanya berlaku di aplikasi web Mage — <b>API butuh 1 pembayaran</b> (Gem pack/plan) sekali saja.
             </div>
             <div className="flex gap-1.5">
               <button onClick={tesMage} disabled={busy} className="rounded-md border border-fuchsia-500/40 bg-fuchsia-500/10 px-2 py-1 text-[11px] font-medium text-fuchsia-100 transition hover:border-fuchsia-400 disabled:opacity-50">

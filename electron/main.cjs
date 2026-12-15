@@ -795,16 +795,34 @@ function registerFSIpc() {
   ipcMain.handle("mage:test-key", async () => {
     const mk = readMageKey();
     if (!mk) return { ok: false, error: "kunci belum dipasang" };
+    // v1.1.7: tes JUJUR & GRATIS via GET /v1/account (dok resmi mage.space — saldo
+    // akun, 0 Gems terpakai). Dulu: POST model palsu lalu "selain 401/403 = valid" —
+    // 402 payment_required ikut dilaporkan "kunci valid" padahal API akun TERKUNCI
+    // (v1.1.7 terbukti: bonus Gems pendaftaran hanya berlaku di aplikasi web Mage,
+    // bukan API → tes hijau, generasi gagal. Laporkan 402 dengan pesan yang benar.)
+    const pesan402 =
+      "Kunci VALID, tapi API Mage belum aktif di akun ini: bonus Gems pendaftaran hanya berlaku di APLIKASI WEB mage.space, tidak di API. Lakukan 1 pembayaran (Gem pack/plan) di https://www.mage.space/gems lalu klik Buat Ulang Poster.";
+    const hr = { Authorization: `Bearer ${mk}` };
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort(), 20000);
     try {
-      const res = await fetch(`${MAGE_BASE}/nova-tes-koneksi/generate`, {
+      const res = await fetch(`${MAGE_BASE}/account`, { headers: hr, signal: ctrl.signal });
+      if (res.status === 401 || res.status === 403) return { ok: false, error: "Kunci Mage salah/kedaluwarsa" };
+      if (res.status === 402) return { ok: false, error: pesan402 };
+      if (res.ok) {
+        const js = await res.json().catch(() => ({}));
+        const gems = js?.gems ?? js?.gems_balance ?? js?.balance ?? js?.account?.gems;
+        return { ok: true, gems: typeof gems === "number" ? Math.round(gems) : undefined };
+      }
+      // endpoint saldo tak lagi ada (404 dll) → jatuh ke cara lama: POST model palsu
+      const res2 = await fetch(`${MAGE_BASE}/nova-tes-koneksi/generate`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${mk}`, "Content-Type": "application/json" },
+        headers: { ...hr, "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: "test", model_id: "nova-tes-koneksi" }),
         signal: ctrl.signal,
       });
-      if (res.status === 401 || res.status === 403) return { ok: false, error: "Kunci Mage salah/kedaluwarsa" };
+      if (res2.status === 401 || res2.status === 403) return { ok: false, error: "Kunci Mage salah/kedaluwarsa" };
+      if (res2.status === 402) return { ok: false, error: pesan402 };
       // 404/400/422 = model tak dikenal TAPI auth lolos → kunci valid (0 Gems)
       return { ok: true };
     } catch (err) {
@@ -1597,23 +1615,30 @@ function registerFSIpc() {
         return { ok: false, error: String((err && err.message) || err).slice(0, 200) };
       }
     }
-    // v1.0.47: penyedia Mage (mage.space) — gpt-image-2.5-flare (±9 Gems ≈ Rp145),
-    // edit img2img dulu (field image data URL), gagal → txt2img; async: submit →
-    // poll status_url s.d. 150 dtk → unduh hasil → dataURL.
+    // v1.0.47: penyedia Mage (mage.space) — edit img2img dulu (field image data URL),
+    // gagal → txt2img; async: submit → poll status_url s.d. 150 dtk → unduh hasil → dataURL.
+    // v1.1.7: Mage memensiunkan model lama gpt-image-2.5-flare (dok resmi kini hanya
+    // flux2: POST /v1/flux2/generate, model_id flux2-dev, field `image` dataURL SAMA,
+    // aspect_ratio SAMA, respons async SAMA — flux2 ±40 Gems bawaan). Coba model lama
+    // dulu (lebih murah bila masih ada), bila model tak dikenal (404) → flux2 otomatis.
+    // Galat AKUN (402 payment_required / 429 rate) → berhenti, TIDAK diulang per model.
     if (payload?.provider === "mage") {
       const mk = readMageKey();
       if (!mk) return { ok: false, error: "Kunci mage.space belum diisi" };
-      const mageModel = "gpt-image-2.5-flare";
       const mageAr = payload?.size === "768x1344" ? "9:16" : "16:9";
       const { textFree: mf, prompt: mp } = bersihTextFree(prompt);
       const magePrompt =
         mp +
         (mf ? ` ${aturanTanpaTeks}` : "") +
         ` The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.`;
-      const mageRun = async (denganGambar) => {
-        const body = { prompt: magePrompt.slice(0, 4000), model_id: mageModel, aspect_ratio: mageAr };
+      const MAGE_MODELS = [
+        { path: "gpt-image-2.5-flare", id: "gpt-image-2.5-flare" },
+        { path: "flux2", id: "flux2-dev" },
+      ];
+      const mageRun = async (denganGambar, model) => {
+        const body = { prompt: magePrompt.slice(0, 4000), model_id: model.id, aspect_ratio: mageAr };
         if (denganGambar) body.image = image;
-        const sub = await fetch(`${MAGE_BASE}/${mageModel}/generate`, {
+        const sub = await fetch(`${MAGE_BASE}/${model.path}/generate`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${mk}`,
@@ -1623,7 +1648,20 @@ function registerFSIpc() {
           body: JSON.stringify(body),
         });
         const js = await sub.json().catch(() => ({}));
-        if (!sub.ok) throw new Error(String(js?.error?.message || js?.message || `HTTP ${sub.status}`).slice(0, 160));
+        if (!sub.ok) {
+          const kode = String(js?.error?.code || js?.code || "");
+          const pesan = String(js?.error?.message || js?.message || "").slice(0, 160);
+          const tag = `Mage HTTP ${sub.status}${kode ? ` (${kode})` : ""}: ${pesan || "gagal"}`;
+          const err = new Error(tag.slice(0, 200));
+          if (sub.status === 402 || /payment_required|insufficient_gems/i.test(kode)) {
+            err.mageStop = true; // API akun terkunci — semua model pasti ditolak sama
+          } else if (sub.status === 429 || /too_many_requests|rate limit/i.test(kode)) {
+            err.mageStop = true;
+          } else if (sub.status === 404 || /no such endpoint|not_found|invalid model|model.*(not|no).*(exist|found|available)/i.test(`${kode} ${pesan}`)) {
+            err.mageModel = true; // model pensiun/tak dikenal → coba model berikutnya
+          }
+          throw err;
+        }
         const stUrl = js.status_url || js?.request?.status_url;
         if (!stUrl) throw new Error("respons Mage tidak berisi status_url");
         const t0 = Date.now();
@@ -1645,16 +1683,24 @@ function registerFSIpc() {
         throw new Error("waktu tunggu Mage habis (150 dtk)");
       };
       try {
-        const poster = await mageRun(!!image);
-        return { ok: true, image: poster, via: image ? "mage-edit" : "mage-txt2img" };
-      } catch (errEdit) {
-        if (!image) return { ok: false, error: String((errEdit && errEdit.message) || errEdit).slice(0, 160) };
-        try {
-          const poster = await mageRun(false);
-          return { ok: true, image: poster, via: "mage-txt2img" };
-        } catch (errGen) {
-          return { ok: false, error: String((errGen && errGen.message) || errGen).slice(0, 160) };
+        // v1.1.7: urutan coba — per model: edit img2img dulu (bila ada frame) → txt2img;
+        // galat model (404) pindah ke model berikutnya; galat akun (402/429) berhenti.
+        let terakhir = "";
+        for (const model of MAGE_MODELS) {
+          for (const dgn of image ? [true, false] : [false]) {
+            try {
+              const poster = await mageRun(dgn, model);
+              return { ok: true, image: poster, via: dgn ? "mage-edit" : "mage-txt2img", model: model.id };
+            } catch (err) {
+              terakhir = String((err && err.message) || err);
+              if (err && err.mageStop) throw err;
+              // mageModel / galat lain → lanjut kombinasi berikutnya
+            }
+          }
         }
+        throw new Error(terakhir || "generasi Mage gagal");
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err).slice(0, 200) };
       }
     }
     // v1.0.55: penyedia ke-4 MiniMax H3 — mesin "Minimax H3" yang dipakai pengguna

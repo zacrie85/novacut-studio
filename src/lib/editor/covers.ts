@@ -1457,6 +1457,12 @@ export function terjemahkanKesalahanAI(raw: string): string {
   const s = String(raw || "");
   const cari = (p: RegExp, msg: string) => (p.test(s) ? msg : null);
   return (
+    // v1.1.7: API Mage terkunci tanpa pembayaran (akun baru: bonus Gems pendaftaran
+    // web-only) — dicek SEBELUM pesan mage umum agar pengguna tidak dituduh salah
+    // kunci/saldo. Teks mentah dari main: "Mage HTTP 402 (payment_required): ...".
+    cari(/Mage HTTP 402|payment_required|insufficient_gems|successful payment|signup bonus/i, "API Mage belum aktif di akun ini: bonus Gems pendaftaran HANYA berlaku di aplikasi web mage.space, tidak di API. Lakukan 1 pembayaran (Gem pack/plan) di https://www.mage.space/gems — kunci kamu valid, ini bukan soal kunci.") ||
+    // v1.1.7: model lama pensiun → main otomatis mencoba flux2; pesan ini bila semua model gagal
+    cari(/Mage HTTP 404|no such endpoint/i, "Model Mage tidak tersedia di API mage.space — NovaCut sudah otomatis mencoba model cadangan (flux2). Bila tetap gagal, cek docs.mage.space atau perbarui NovaCut Studio.") ||
     // v1.0.47: pesan mage.space (Gems) — dicek SEBELUM pola umum "insufficient"
     // agar tidak salah tampil sebagai pesan saldo Z.ai
     cari(/gems?\b|mage\.space|mage_sk_/i, "Masalah mage.space: kunci salah atau saldo Gems habis — beli Gem pack di mage.space (±Rp145/gambar) lalu klik Buat Ulang Poster lagi") ||
