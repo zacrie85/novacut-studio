@@ -1697,11 +1697,20 @@ function registerFSIpc() {
     // klik "GPT Image 2.6 Flare" yang 38 Gems! 2.5 Flare hanya 9 Gems) →
     // VERIFIKASI baca balik tombol model → bila masih Mango/bukan 2.5 Flare,
     // ULANGI sampai 3× dengan jeda. Cukup 9 Gems per poster.
+    // v1.2.3 ANTI SALAH KLIK 2.6 — laporan pengguna: "kamu malah memilih GPT
+    // Image 2.6 Flare bukan 2.5 Flare". AKAR: filter /2\.5/+\/flare/ bisa kena
+    // ELEMEN WADAH yang teksnya mencakup dua baris (2.6 Flare di ATAS 2.5 Flare
+    // dlm daftar tersaring) → klik titik TENGAH wadah jatuh ke baris 2.6. Kini:
+    // (a) frasa UTUH /gpt\s*image\s*2\.5\s*flare/; (b) TOLAK elemen yg teksnya
+    // memuat "2.6" (wadah lintas-baris tereliminasi); (c) TERPENDEK = ter-dalam
+    // (span judul / baris 2.5 Flare sendiri); (d) TANPA scrollIntoView — daftar
+    // virtualized bisa mendaur ulang node saat scroll → klik mendarat di baris
+    // lain; opsi hanya diklik saat BENAR-BENAR tampil (tampil() menjamin).
     const pilihModel = async () => {
       const nama = (e) => (((e.getAttribute && (e.getAttribute("aria-label") || "")) || "") + " " + (e.textContent || "")).trim().replace(/\\s+/g, " ");
       const tombolModel = () => [...document.querySelectorAll('button,[role="button"],[role="combobox"],[class*="trigger"]')].filter((e) => tampil(e) && /(mango|gpt\\s*image|pilih\\s*model)/i.test(nama(e)) && nama(e).length < 45).sort((a, z) => nama(a).length - nama(z).length)[0];
       const kotakCari = () => [...document.querySelectorAll('input[type="text"],input[type="search"],input:not([type])')].filter((e) => tampil(e) && String(e.value || "").length < 200 && e.getBoundingClientRect().y > window.innerHeight * 0.35 && e.getBoundingClientRect().width > 80).sort((a, z) => z.getBoundingClientRect().y - a.getBoundingClientRect().y)[0];
-      const opsiGPT = () => [...document.querySelectorAll('[role="option"],[role="menuitem"],li,[class*="item"],button,div')].filter((e) => tampil(e) && /gpt\\s*image\\s*2\\.5/i.test(nama(e)) && /flare/i.test(nama(e)) && nama(e).length < 120).sort((a, z) => nama(a).length - nama(z).length)[0];
+      const opsiGPT = () => [...document.querySelectorAll('[role="option"],[role="menuitem"],li,[class*="item"],button,div')].filter((e) => tampil(e) && /gpt\\s*image\\s*2\\.5\\s*flare/i.test(nama(e)) && !/2\\.6/i.test(nama(e)) && nama(e).length < 120).sort((a, z) => nama(a).length - nama(z).length)[0];
       for (let coba = 0; coba < 3 && !res.model; coba++) {
         try {
           const pemicu = tombolModel();
@@ -1728,13 +1737,16 @@ function registerFSIpc() {
             await sleep(1500);
             continue;
           }
-          try { target.scrollIntoView({ block: "center" }); } catch {}
-          await sleep(500);
+          // v1.2.3: TANPA scrollIntoView — daftar virtualized bisa mendaur ulang
+          // node saat scroll sehingga klik mendarat di baris lain; klik langsung
+          // node yang SUDAH tampil (tampil() menjamin terlihat)
+          await sleep(300);
           klikNyata(target);
           await sleep(1500);
-          // VERIFIKASI BACA BALIK: tombol model kini harus berbunyi "GPT Image 2.5 Flare"
+          // VERIFIKASI BACA BALIK: tombol model kini harus berbunyi PERSIS
+          // "GPT Image 2.5 Flare" — "GPT Image 2.6 Flare" GAGAL (frasa 2.5 tak ada)
           const cek = tombolModel();
-          if (cek && /gpt\\s*image\\s*2\\.5/i.test(nama(cek)) && /flare/i.test(nama(cek))) res.model = nama(cek).slice(0, 60);
+          if (cek && /gpt\\s*image\\s*2\\.5\\s*flare/i.test(nama(cek))) res.model = nama(cek).slice(0, 60);
           else res.catatan.push("model coba " + (coba + 1) + ": klik terkirim tapi pemicu masih '" + (cek ? nama(cek).slice(0, 30) : "?") + "' — diulang");
         } catch (e) { res.catatan.push("model: " + (e.message || e)); await sleep(1200); }
       }

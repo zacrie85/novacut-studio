@@ -109,12 +109,12 @@ console.log("(F) v1.2.1 — model GPT Image 2.5 flare + prompt disamakan Mivo (l
 harus(mc.includes("const ekorFoto = /real photograph/i.test(mp)"), "pengaman ekor fotoreal TIDAK digandakan (handler Mivo & Mage)");
 harus((mc.match(/const ekorFoto/g) || []).length === 2, "pengaman ekor terpasang di DUA handler (mivo:bridge-start & mage:web-start)");
 harus(mc.includes("const pilihModel = async () =>"), "langkah pilih model di skrip otomasi Mage");
-harus(mc.includes("gpt\\\\s*image\\\\s*2\\\\.5/i.test(nama(e)) && /flare/i.test(nama(e))"), "target model PERSIS 'GPT Image 2.5 Flare' (bukan 2.6 Flare 38 Gems / 2.5 Sunburst / GPT Image 2)");
+harus(mc.includes("gpt\\\\s*image\\\\s*2\\\\.5\\\\s*flare/i.test(nama(e)) && !/2\\\\.6/i.test(nama(e))"), "target model PERSIS frasa 'GPT Image 2.5 Flare' + TOLAK elemen bertuliskan 2.6 (anti salah klik 2.6 Flare 38 Gems)");
 harus(mc.includes("await pilihModel();"), "pilih model dijalankan sebelum unggah/Generate");
 harus(mc.includes("Model Mage dipilih otomatis"), "status lapor model terpilih tampil di feed");
 harus(cov.includes("const ekorFotoreal = \" The result must look like a REAL PHOTOGRAPH (photorealistic)"), "ekor fotoreal didefinisikan di covers.ts");
-harus((cov.match(/promptPosterBridges/g) || []).length >= 3, "template Mivo dipakai BERSAMA Mivo & Mage (promptPosterBridges)");
-harus(cov.includes("ai?.mageWebStart?.(frameUrl, promptPosterBridges, size)"), "jembatan Mage memakai template judul+ekor (sama dgn Mivo)");
+harus((cov.match(/promptPosterBridges/g) || []).length === 2, "template Mivo (promptPosterBridges) kini KHUSUS Mivo — Mage punya prompt sendiri");
+harus(cov.includes("ai?.mageWebStart?.(frameUrl, promptMageKhusus, size)"), "jembatan Mage memakai PROMPT KHUSUS MAGE (v1.2.3)");
 
 console.log("(G) v1.2.2 — klik tak lagi terlalu cepat: alur manual pengguna (screenshot: kotak pencarian 'gpt' + daftar model; laporan: 'belum mengklik kolom pencarian dan tidak memasukan kata kunci GPT'):");
 harus(mc.includes("v1.2.2: PILIH MODEL ALUR MANUAL PENGGUNA"), "header v1.2.2 di skrip otomasi");
@@ -124,6 +124,15 @@ harus(mc.includes("for (let i = 0; i < 8 && !target; i++) { await sleep(700); ta
 harus(mc.includes("for (let coba = 0; coba < 3 && !res.model; coba++)"), "pemilihan model DIULANG sampai 3× bila belum berhasil");
 harus(mc.includes("klik terkirim tapi pemicu masih"), "VERIFIKASI baca balik tombol model setelah klik opsi");
 harus(mc.includes("tetap bawaan setelah 3 coba"), "pesan akhir jelas bila 3 coba gagal (poster tetap dibuat, pilih manual)");
-harus(mc.includes("target.scrollIntoView({ block: \"center\" })"), "opsi digulir ke tengah sebelum diklik");
+harus(!mc.includes("target.scrollIntoView"), "TANPA scrollIntoView pada opsi model — daftar virtualized bisa daur ulang node saat scroll");
+
+console.log("(H) v1.2.3 — anti salah klik 2.6 + prompt khusus Mage anti-kartun (laporan pengguna: 'kamu malah memilih GPT Image 2.6 Flare bukan 2.5 Flare' & 'kenapa hasilnya menjadi cartoon'):");
+harus(mc.includes("v1.2.3 ANTI SALAH KLIK 2.6"), "header v1.2.3 di skrip otomasi");
+harus(mc.includes("/gpt\\\\s*image\\\\s*2\\\\.5\\\\s*flare/i.test(nama(cek))"), "verifikasi baca balik pakai FRASA UTUH 'GPT Image 2.5 Flare' (2.6 Flare otomatis gagal → diulang)");
+harus(cov.includes("const judulBersih = opts?.judul"), "judul dibersihkan sekali, dipakai dua template");
+harus(cov.includes("untuk tulisan judulnya buat kombinasi huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh"), "PROMPT KHUSUS MAGE persis permintaan pengguna (frasa baru 'untuk tulisan judulnya buat kombinasi…')");
+harus(cov.includes("const ekorFotorealMage = \" The result must look like a REAL PHOTOGRAPH (photorealistic): real people with natural skin texture, real hair and fabric, shot on a professional cinema camera — no cartoon, no anime, no illustration, no 3D render, no CGI."), "ekor fotoreal Mage DIPERKUAT anti-kartun (kulit asli + kamera sinematik + larangan CGI)");
+harus(cov.includes("const promptMageKhusus = judulBersih"), "promptMageKhusus terdefinisi (judul otomatis + ekor diperkuat)");
+harus(cov.includes("dengan huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh${ekorFotoreal}"), "template Mivo TIDAK berubah (v1.0.61 + ekor)");
 
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);
