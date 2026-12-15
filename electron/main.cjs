@@ -1322,25 +1322,26 @@ function registerFSIpc() {
   // dikirim ke halaman sebagai dataURL → createImageBitmap → kanvas 8×8
   // grayscale → 64-bit aHash → 16 heksa. Tidak bergantung pada CORS sama sekali.
   const skripSidik = `(async (dataUrl) => { try { const bmp = await createImageBitmap(await (await fetch(dataUrl)).blob()); const c = document.createElement("canvas"); c.width = 8; c.height = 8; const x = c.getContext("2d"); if (!x) return ""; x.drawImage(bmp, 0, 0, 8, 8); bmp.close && bmp.close(); const d = x.getImageData(0, 0, 8, 8).data; const g = []; for (let i = 0; i < 64; i++) { const j = i * 4; g.push((d[j] + d[j + 1] + d[j + 2]) / 3); } let av = 0; for (let i = 0; i < 64; i++) av += g[i]; av /= 64; let h = ""; for (let k = 0; k < 16; k++) { let n = 0; for (let b = 0; b < 4; b++) if (g[k * 4 + b] >= av) n |= (1 << b); h += n.toString(16); } return h; } catch (e) { return ""; } })`;
-  /** hash 64-bit dari BYTES gambar (di-hash di halaman Mivo via dataURL — tanpa CORS) */
-  const sidikDariBytes = async (buf) => {
+  /** hash 64-bit dari BYTES gambar (di-hash di halaman via dataURL — tanpa CORS);
+   * v1.1.8: argumen `win` — jembatan Mage Web memakai jendelanya sendiri */
+  const sidikDariBytes = async (buf, win = mivoStudioWin) => {
     try {
-      if (!mivoStudioWin || mivoStudioWin.isDestroyed()) return "";
+      if (!win || win.isDestroyed()) return "";
       const dataUrl = `data:application/octet-stream;base64,${buf.toString("base64")}`;
-      const h = await mivoStudioWin.webContents.executeJavaScript(`(${skripSidik})(${JSON.stringify(dataUrl)})`, true);
+      const h = await win.webContents.executeJavaScript(`(${skripSidik})(${JSON.stringify(dataUrl)})`, true);
       return typeof h === "string" ? h : "";
     } catch {
       return "";
     }
   };
   /** unduh URL (fetch Node, tanpa CORS) → hash 64-bit */
-  const sidikDariUrl = async (url) => {
+  const sidikDariUrl = async (url, win = mivoStudioWin) => {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(30000) });
       if (!r.ok) return "";
       const ab = await r.arrayBuffer();
       if (ab.byteLength < 1000) return "";
-      return await sidikDariBytes(Buffer.from(ab));
+      return await sidikDariBytes(Buffer.from(ab), win);
     } catch {
       return "";
     }
@@ -1389,10 +1390,11 @@ function registerFSIpc() {
     }
     return beda <= 8;
   };
-  const hashSudahAda = (h) => {
-    const daftar = mivoStudioOtomasi?.selesaiHash;
-    if (!h || !daftar || !daftar.length) return false;
-    return daftar.some((x) => hashJauh(x, h));
+  const hashSudahAda = (h, daftar) => {
+    // v1.1.8: argumen `daftar` — jembatan Mage Web membawa daftar sidiknya sendiri
+    const list = daftar || mivoStudioOtomasi?.selesaiHash;
+    if (!h || !list || !list.length) return false;
+    return list.some((x) => hashJauh(x, h));
   };
   // v1.0.64: SNAPSHOT DINI — segera setelah halaman studio terbuka, catat semua
   // img besar yang SUDAH tampil (poster hasil giliran sebelumnya di kanvas/
@@ -1503,6 +1505,412 @@ function registerFSIpc() {
     }
   };
   ipcMain.handle("mivo:studio-open", (_e, payload) => bukaStudioMivo(payload?.model ? String(payload.model) : "", "", ""));
+  // ===== v1.1.8: JEMBATAN MAGE WEB — mage.space via browser dalam app =====
+  // Permintaan pengguna: "buatkan browser tersendiri untuk menu Mage agar bisa
+  // mengakses web mage.space" seperti Mivo (QRIS · semi-otomatis). Alasannya kuat:
+  // bonus Gems pendaftaran hanya berlaku di APLIKASI WEB mage.space (API butuh
+  // pembayaran — v1.1.7), jadi jalur web memakai Gems gratis pengguna. Pola PERSIS
+  // Mivo v1.0.56: app menyiapkan folder NOVACUT-Mage + frame referensi + prompt di
+  // clipboard + buka mage.space dalam BrowserWindow (sesi persist:mage — login &
+  // Gems tersimpan), otomasi best-effort (unggah referensi → isi prompt →
+  // Generate), hasil dipanen otomatis: pengamat img baru di halaman (3 lapis:
+  // muncul SETELAH otomasi + sha256 byte + sidik piksel — anti poster tertukar
+  // antar video, sama dgn Mivo v1.0.62/68) ATAU unduhan dari browser Mage
+  // diarahkan ke folder (will-download → HASIL-download-*) → tanpa kunci API.
+  let mageWebWin = null;
+  let mageWebOtomasi = null; // { prompt, imageB64, selesai:Set, selesaiImg:Set, selesaiHash:[], selesaiBytes:Set, awalSrc:Set }
+  let mageBridge = null; // { id, dir, startedAt } — satu jembatan aktif
+  let mageGiliranN = 0; // penghitung giliran poster Mage Web sesi ini
+  const mageWebDir = () => {
+    let base = app.getPath("userData");
+    try {
+      base = app.getPath("documents") || base;
+    } catch {}
+    const dir = path.join(base, "NOVACUT-Mage");
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {}
+    return dir;
+  };
+  const statusMage = (pesan, ok) => {
+    try {
+      jendelaUtama?.webContents?.send?.("mage:web-status", { pesan, ok: !!ok, t: Date.now() });
+    } catch {}
+  };
+  // v1.1.8: tutup browser Mage otomatis setelah hasil poster masuk ke app —
+  // sesi login & Gems tetap tersimpan di partisi persist:mage → giliran
+  // berikutnya membuka lagi otomatis. Jendela yang dibuka manual (tombol
+  // "Buka Browser Mage" tanpa jembatan) tidak ikut ditutup.
+  const tutupMageWebOtomatis = (tundaMs = 4000) => {
+    const w = mageWebWin;
+    if (!w || w.isDestroyed() || !mageWebOtomasi) return;
+    setTimeout(() => {
+      try {
+        if (!w.isDestroyed()) {
+          w.close();
+          statusMage("✓ Browser Mage ditutup otomatis — hasil sudah masuk app (login & Gems tersimpan utk giliran berikutnya)", false);
+        }
+      } catch {}
+    }, tundaMs);
+  };
+  // snapshot dini (ala Mivo v1.0.64) — catat img besar yang SUDAH tampil di
+  // halaman mage.space (History/pratinjau generasi lama) → tak mungkin terpanen
+  // sebagai "hasil baru" giliran ini
+  const snapshotImgLamaMage = async () => {
+    try {
+      if (!mageWebWin || mageWebWin.isDestroyed()) return;
+      const snap = await mageWebWin.webContents.executeJavaScript('(() => { const out = []; try { for (const img of document.querySelectorAll("img")) { try { if (img.naturalWidth >= 512 && img.naturalHeight >= 512 && /^https?:/i.test(img.src)) out.push(img.src); } catch {} } } catch {} return out; })()', true);
+      const o = mageWebOtomasi;
+      if (o && Array.isArray(snap)) {
+        o.selesaiImg = o.selesaiImg || new Set();
+        o.selesaiHash = o.selesaiHash || [];
+        if (!o.awalSrc) o.awalSrc = new Set(snap);
+        for (const s of snap) {
+          if (o.selesaiImg.has(s)) continue;
+          o.selesaiImg.add(s);
+          const h = await sidikDariUrl(s, mageWebWin);
+          if (h && !(o.selesaiHash.some((x) => hashJauh(x, h)))) o.selesaiHash.push(h);
+        }
+      }
+    } catch {}
+  };
+  // skrip otomasi mage.space — best-effort: unggah referensi (input file) → isi
+  // prompt (textarea/contenteditable) → klik Generate. Selector mage.space bisa
+  // berubah kapan pun — langkah yang tidak kena dilanjutkan MANUAL (prompt sudah
+  // di clipboard, frame sudah di folder; hasil tetap dipanen otomatis).
+  const skripOtomasiMage = (promptJson, imgJson) => `(async () => {
+    const res = { prompt: false, image: false, generate: false, catatan: [] };
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const tampil = (e) => e && e.offsetParent !== null;
+    const klikNyata = (el) => {
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const o = { bubbles: true, cancelable: true, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2, view: window };
+      for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) {
+        try { el.dispatchEvent(t.indexOf("pointer") === 0 && window.PointerEvent ? new PointerEvent(t, o) : new MouseEvent(t, o)); } catch {}
+      }
+      return true;
+    };
+    const ungguh = (inp) => {
+      const b64 = ${imgJson};
+      if (!inp || !b64) return false;
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const f = new File([bytes], "REFERENSI-frame.png", { type: "image/png" });
+      const dt = new DataTransfer();
+      dt.items.add(f);
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    };
+    try {
+      if (ungguh([...document.querySelectorAll('input[type="file"]')].filter(tampil)[0] || document.querySelector('input[type="file"]'))) {
+        res.image = true;
+      } else {
+        try {
+          const tm = [...document.querySelectorAll('button,[role="button"],label,span,div')].filter((e) => tampil(e) && /(add|upload|reference|attach|image)\\b/i.test((e.textContent || "").trim()) && (e.textContent || "").trim().length < 60);
+          tm.sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
+          if (tm[0]) { klikNyata(tm[0]); await sleep(1500); }
+        } catch {}
+        res.image = ungguh(document.querySelector('input[type="file"]'));
+      }
+    } catch (e) { res.catatan.push("gambar: " + e.message); }
+    await sleep(1500);
+    try {
+      const val = ${promptJson};
+      for (let i = 0; i < 5 && !res.prompt && val; i++) {
+        const ta = [...document.querySelectorAll('textarea,[contenteditable="true"],[contenteditable=""],input[type="text"]')].filter(tampil)[0];
+        if (ta) {
+          if (ta.tagName === "TEXTAREA" || ta.tagName === "INPUT") {
+            const proto = ta.tagName === "TEXTAREA" ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+            Object.getOwnPropertyDescriptor(proto, "value").set.call(ta, val);
+          } else { ta.textContent = val; }
+          ta.dispatchEvent(new Event("input", { bubbles: true }));
+          ta.dispatchEvent(new Event("change", { bubbles: true }));
+          res.prompt = true;
+        } else await sleep(2000);
+      }
+    } catch (e) { res.catatan.push("prompt: " + e.message); }
+    await sleep(600);
+    try {
+      const tombolGen = () => {
+        const k = [...document.querySelectorAll('button,[role="button"],input[type="button"],input[type="submit"]')].filter((e) => tampil(e) && /generate|create|dream/i.test((e.textContent || e.value || "").trim()) && (e.textContent || "").trim().length < 80);
+        k.sort((a, b) => (a.textContent || "").length - (b.textContent || "").length);
+        return k[0] || null;
+      };
+      const tb = tombolGen();
+      if (tb) {
+        try { tb.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
+        await sleep(700);
+        const teks0 = (tb.textContent || "").trim();
+        for (let i = 0; i < 3 && !res.generate; i++) {
+          klikNyata(tb);
+          await sleep(1500);
+          const el2 = tombolGen();
+          const teks2 = el2 ? (el2.textContent || "").trim() : "";
+          if (!el2 || el2.disabled || teks2 !== teks0) res.generate = true;
+        }
+      }
+    } catch (e) { res.catatan.push("generate: " + e.message); }
+    try { window.__ncPanenT = Date.now(); } catch (e) {}
+    return res;
+  })()`;
+  const jalankanOtomasiMage = async () => {
+    if (!mageWebWin || mageWebWin.isDestroyed() || !mageWebOtomasi) return;
+    try {
+      const url = mageWebWin.webContents.getURL() || "";
+      if (!/mage\.space/i.test(url)) return;
+      const o = mageWebOtomasi;
+      if (o.selesai.has("otomasi")) return;
+      o.selesai.add("otomasi");
+      statusMage("🤖 Otomasi Mage dimulai: unggah referensi → isi prompt → Generate…", true);
+      // pengamat mutasi SEBELUM otomasi — hanya img yang muncul/berubah src
+      // SETELAH titik ini yang bisa dianggap hasil generasi (anti poster lama)
+      try {
+        const pasang = await mageWebWin.webContents.executeJavaScript(skripPanenBaru, true);
+        if (pasang === "ok") statusMage("👀 Pengamat hasil terpasang — hanya gambar yang MUNCUL SETELAH otomasi yang dipanen", false);
+      } catch {}
+      const r = await mageWebWin.webContents.executeJavaScript(skripOtomasiMage(JSON.stringify(o.prompt || ""), JSON.stringify(o.imageB64 || "")), true);
+      if (r) {
+        statusMage(r.image ? "✓ Frame referensi terunggah ke mage.space" : "⚠ Unggah manual: klik tombol gambar/Image di mage.space → pilih REFERENSI-frame.png di folder NOVACUT-Mage", !!r.image);
+        statusMage(r.prompt ? "✓ Prompt terkirim otomatis" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!r.prompt);
+        statusMage(r.generate ? "✓ Tombol Generate diklik — menunggu gambar jadi (dipanen otomatis)…" : "⚠ Klik tombol Generate manual di mage.space (hasil tetap dipanen otomatis)", true);
+        if (Array.isArray(r.catatan) && r.catatan.length) statusMage("catatan: " + r.catatan.join("; "), false);
+      }
+      await snapshotImgLamaMage();
+    } catch (e) {
+      statusMage("otomasi mage: " + String((e && e.message) || e).slice(0, 120), false);
+    }
+  };
+  const bukaMageWeb = (prompt, imageB64) => {
+    try {
+      if (prompt || imageB64) {
+        // giliran poster → jendela BARU tiap giliran (ala Mivo v1.0.64: halaman
+        // bersih tanpa frame/prompt/hasil lama; login & Gems tetap tersimpan)
+        mageWebOtomasi = mageWebOtomasi || { selesai: new Set() };
+        if (prompt) mageWebOtomasi.prompt = prompt;
+        if (imageB64) mageWebOtomasi.imageB64 = imageB64;
+        mageWebOtomasi.selesai.delete("otomasi");
+        mageWebOtomasi.selesaiImg = mageWebOtomasi.selesaiImg || new Set();
+        mageWebOtomasi.selesaiHash = mageWebOtomasi.selesaiHash || [];
+        mageWebOtomasi.selesaiBytes = mageWebOtomasi.selesaiBytes || new Set();
+        mageWebOtomasi.awalSrc = null;
+        try {
+          if (mageWebWin && !mageWebWin.isDestroyed()) mageWebWin.close();
+        } catch {}
+        mageWebWin = null;
+      }
+      if (mageWebWin && !mageWebWin.isDestroyed()) {
+        // jalur pakai-ulang hanya untuk pembukaan MANUAL (tanpa otomasi)
+        mageWebWin.focus();
+        mageWebWin.webContents.loadURL("https://mage.space/").catch(() => {});
+      } else {
+        mageWebWin = new BrowserWindow({
+          width: 1280,
+          height: 900,
+          backgroundColor: "#0b0d14",
+          autoHideMenuBar: true,
+          title: "Mage Web — dalam NOVACUT (login & Gems tersimpan)",
+          webPreferences: { partition: "persist:mage", contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+        });
+        // v1.1.8: unduhan dari browser Mage diarahkan ke folder NOVACUT-Mage —
+        // pengguna tinggal klik Download di mage.space → file HASIL-download-*
+        // terpanen otomatis oleh scan folder (tanpa cari lokasi unduhan)
+        try {
+          const ses = mageWebWin.webContents.session;
+          if (!ses.__ncMageDl) {
+            ses.__ncMageDl = true;
+            ses.on("will-download", (_ev, item) => {
+              try {
+                const dir = mageWebDir();
+                const nm = item.getFilename() || "";
+                const ext = (nm.match(/\.(png|jpe?g|webp)$/i) || ["", "png"])[1] || "png";
+                item.setSavePath(path.join(dir, `HASIL-download-${Date.now()}.${String(ext).toLowerCase()}`));
+              } catch {}
+            });
+          }
+        } catch {}
+        // PENJAGA IDENTITAS (ala Mivo v1.0.65): 'closed' jendela LAMA tak boleh
+        // menimpa referensi jendela BARU
+        const winMage = mageWebWin;
+        winMage.on("closed", () => {
+          if (mageWebWin === winMage) mageWebWin = null;
+        });
+        mageWebWin.webContents.on("did-navigate", () => {
+          snapshotImgLamaMage();
+          jalankanOtomasiMage();
+        });
+        mageWebWin.webContents.on("did-navigate-in-page", () => jalankanOtomasiMage());
+        mageWebWin.webContents.loadURL("https://mage.space/").catch(() => {});
+      }
+      statusMage(prompt || imageB64 ? "🌐 Browser Mage dibuka dalam app — otomasi menunggu halaman siap…" : "🌐 Browser Mage dibuka dalam app — login & Gems tersimpan (cukup sekali)", true);
+      setTimeout(() => {
+        snapshotImgLamaMage();
+        jalankanOtomasiMage();
+      }, 4000);
+      setTimeout(() => {
+        snapshotImgLamaMage();
+        jalankanOtomasiMage();
+      }, 9000);
+      setTimeout(() => snapshotImgLamaMage(), 14000);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err).slice(0, 160) };
+    }
+  };
+  ipcMain.handle("mage:web-start", (_e, payload) => {
+    try {
+      const dir = mageWebDir();
+      const { textFree: mf, prompt: mp } = bersihTextFree(String(payload?.prompt || ""));
+      const promptFinal =
+        mp +
+        (mf ? ` ${aturanTanpaTeks}` : "") +
+        ` The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.`;
+      const src = String(payload?.image || "");
+      const b64 = src.startsWith("data:") ? src.slice(src.indexOf(",") + 1) : "";
+      // bersihkan folder NOVACUT-Mage tiap giliran (ala Mivo v1.0.64) — poster
+      // lama tak mungkin terpanen lagi
+      try {
+        for (const f of fs.readdirSync(dir)) {
+          if (/^HASIL-|^REFERENSI-/.test(f)) {
+            try { fs.unlinkSync(path.join(dir, f)); } catch {}
+          }
+        }
+      } catch {}
+      if (b64) fs.writeFileSync(path.join(dir, "REFERENSI-frame.png"), Buffer.from(b64, "base64"));
+      clipboard.writeText(promptFinal.slice(0, 6000));
+      mageBridge = { id: `mageweb-${Date.now()}`, dir, startedAt: Date.now() };
+      mageGiliranN += 1;
+      const mJudul = (promptFinal.match(/dengan judul "([^"]{1,300})"/) || [])[1] || "";
+      statusMage(`🎬 Poster Mage Web giliran #${mageGiliranN}${mJudul ? ` — video "${mJudul.slice(0, 70)}"` : ""} — frame + prompt dikirim ke browser…`, true);
+      bukaMageWeb(promptFinal.slice(0, 6000), b64);
+      return { ok: true, id: mageBridge.id, dir, prompt: promptFinal.slice(0, 6000) };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err).slice(0, 160) };
+    }
+  });
+  ipcMain.handle("mage:web-poll", async (_e, payload) => {
+    const b = mageBridge;
+    if (!b || String(payload?.id || "") !== b.id) return { done: true, error: "jembatan Mage Web tidak aktif — klik Buat Ulang Poster lagi" };
+    // info tunggu tiap 30 dtk — pengguna tahu app masih menunggu gambar jadi
+    if (Date.now() - (b.pushWait || 0) > 30000) {
+      b.pushWait = Date.now();
+      statusMage(`⏳ Menunggu mage.space menggambar… (${Math.round((Date.now() - b.startedAt) / 1000)} dtk — hasil dipanen otomatis begitu jadi)`, false);
+    }
+    // otomasi coba ulang tiap ±15 dtk bila belum pernah menyala (ala Mivo v1.0.65)
+    if (mageWebWin && !mageWebWin.isDestroyed() && mageWebOtomasi && !mageWebOtomasi.selesai.has("otomasi")) {
+      if (Date.now() - (mageWebOtomasi.cobaT || 0) > 15000) {
+        mageWebOtomasi.cobaT = Date.now();
+        jalankanOtomasiMage();
+      }
+    }
+    // PANEN dari halaman (3 lapis anti poster lama — sama dgn Mivo v1.0.62/68):
+    // L1 kandidat wajib MUNCUL SETELAH otomasi (window.__ncPanen) + bukan img awal;
+    // L2 sha256 byte tidak boleh sama dgn poster terpanen; L3 sidik piksel aHash
+    // 8×8 (jarak Hamming ≤ 8) tidak boleh kembar dgn poster tercatat.
+    if (mageWebWin && !mageWebWin.isDestroyed()) {
+      try {
+        const lamaUrl = mageWebOtomasi?.selesaiImg;
+        const urls = await mageWebWin.webContents.executeJavaScript(
+          `(async () => { const lama = new Set(${JSON.stringify(lamaUrl ? [...lamaUrl] : [])}); const panen = window.__ncPanen || new Map(); const out = []; try { for (const img of document.querySelectorAll("img")) { try { if (img.naturalWidth >= 512 && img.naturalHeight >= 512 && /^https?:/i.test(img.src) && !lama.has(img.src) && panen.has(img.src)) out.push({ s: img.src, a: img.naturalWidth * img.naturalHeight }); } catch {} } } catch {} return out; })()`,
+          true,
+        );
+        const baru = (urls || [])
+          .filter((u) => u && u.s && !/logo|icon|avatar|banner|thumb|sprite/i.test(u.s))
+          .sort((a, z) => z.a - a.a)[0];
+        if (baru) {
+          const r = await fetch(baru.s, { signal: AbortSignal.timeout(30000) });
+          if (r.ok) {
+            const ab = await r.arrayBuffer();
+            if (ab.byteLength > 30000) {
+              const buf = Buffer.from(ab);
+              const sha = crypto.createHash("sha256").update(buf).digest("hex");
+              const catatLama = () => {
+                try { mageWebOtomasi?.selesaiImg?.add(baru.s); } catch {}
+              };
+              if (mageWebOtomasi?.selesaiBytes?.has(sha)) {
+                catatLama();
+                statusMage("🔍 kandidat panen = poster lama (byte sama) — diabaikan, lanjut menunggu hasil BARU…", false);
+              } else {
+                const h = await sidikDariBytes(buf, mageWebWin);
+                if (h && hashSudahAda(h, mageWebOtomasi?.selesaiHash)) {
+                  catatLama();
+                  mageWebOtomasi.selesaiHash = mageWebOtomasi.selesaiHash || [];
+                  mageWebOtomasi.selesaiHash.push(h);
+                  statusMage("🔍 kandidat panen = poster lama (sidik piksel sama) — diabaikan, lanjut menunggu hasil BARU…", false);
+                } else {
+                  const ct = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
+                  try { mageWebOtomasi?.selesaiImg?.add(baru.s); } catch {}
+                  if (h) {
+                    mageWebOtomasi.selesaiHash = mageWebOtomasi.selesaiHash || [];
+                    mageWebOtomasi.selesaiHash.push(h);
+                  }
+                  try { mageWebOtomasi?.selesaiBytes?.add(sha); } catch {}
+                  const extH = ct.indexOf("png") >= 0 ? "png" : ct.indexOf("webp") >= 0 ? "webp" : "jpg";
+                  try { fs.writeFileSync(path.join(b.dir, `HASIL-${Date.now()}.${extH}`), buf); } catch {}
+                  mageBridge = null;
+                  statusMage(`✓ Hasil BARU Mage Web dipanen (sidik ${h || "n/a"}; ${Math.round(buf.length / 1024)} KB) + disimpan ke folder NOVACUT-Mage!`, true);
+                  tutupMageWebOtomatis();
+                  return { done: true, image: `data:${ct};base64,${buf.toString("base64")}` };
+                }
+              }
+            }
+          }
+        }
+      } catch {}
+    }
+    // scan folder: gambar TERBARU dibuat setelah jembatan dimulai (termasuk
+    // unduhan yang diarahkan will-download ke HASIL-download-*)
+    try {
+      const kandidat = fs
+        .readdirSync(b.dir)
+        .filter((f) => /\.(png|jpe?g|webp)$/i.test(f) && !f.startsWith("REFERENSI-") && !f.startsWith("."))
+        .map((f) => {
+          try {
+            const p = path.join(b.dir, f);
+            return { p, m: fs.statSync(p).mtimeMs };
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean)
+        .filter((x) => x.m >= b.startedAt - 2000)
+        .sort((a, z) => z.m - a.m);
+      if (kandidat.length) {
+        try {
+          const buf = fs.readFileSync(kandidat[0].p);
+          if (buf.length > 1024) {
+            const ext = path.extname(kandidat[0].p).toLowerCase();
+            const ct = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : ext === ".webp" ? "image/webp" : "image/png";
+            mageBridge = null;
+            tutupMageWebOtomatis();
+            return { done: true, image: `data:${ct};base64,${buf.toString("base64")}` };
+          }
+        } catch {
+          // file masih ditulis (unduhan setengah jadi) — tunggu poll berikutnya
+        }
+      }
+    } catch {
+      // folder belum siap dibaca — tunggu poll berikutnya
+    }
+    if (Date.now() - b.startedAt > 12 * 60 * 1000) {
+      mageBridge = null;
+      return { done: true, error: "waktu tunggu jembatan Mage Web habis (12 menit) — klik Buat Ulang Poster lagi" };
+    }
+    return { done: false };
+  });
+  ipcMain.handle("mage:open-folder", () => {
+    try {
+      const dir = mageWebDir();
+      shell.openPath(dir);
+      return { ok: true, dir };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err).slice(0, 160) };
+    }
+  });
+  // buka browser Mage manual (login/Gems) — TANPA otomasi, TIDAK ikut ditutup otomatis
+  ipcMain.handle("mage:web-open", () => bukaMageWeb("", ""));
   // Preferensi penyedia & kualitas poster (disimpan lokal, mode 0600).
   ipcMain.handle("ai:get-prefs", () => readAIPrefs());
   ipcMain.handle("ai:set-prefs", (_e, payload) => {
@@ -1513,7 +1921,8 @@ function registerFSIpc() {
         // pill "Mivo (QRIS)" DIABAIKAN dan penyimpanan diam-diam kembali ke
         // cur.provider (Cloudflare lama) → poster selalu lewat Cloudflare padahal
         // pengguna memilih Mivo. Kini "mivo" disimpan sungguhan.
-        provider: payload?.provider === "cloudflare" ? "cloudflare" : payload?.provider === "mage" ? "mage" : payload?.provider === "minimax" ? "minimax" : payload?.provider === "mivo" ? "mivo" : payload?.provider === "zai" ? "zai" : cur.provider,
+        // v1.1.8: "mageweb" MASUK WHITELIST — pelajaran v1.0.61 jangan diulang
+        provider: payload?.provider === "cloudflare" ? "cloudflare" : payload?.provider === "mage" ? "mage" : payload?.provider === "minimax" ? "minimax" : payload?.provider === "mivo" ? "mivo" : payload?.provider === "mageweb" ? "mageweb" : payload?.provider === "zai" ? "zai" : cur.provider,
         quality: payload?.quality === "standard" ? "standard" : payload?.quality === "hd" ? "hd" : cur.quality,
       };
       fs.mkdirSync(path.dirname(prefsPath), { recursive: true });

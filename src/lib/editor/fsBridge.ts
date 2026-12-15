@@ -73,6 +73,12 @@ interface NovacutAI {
   onMivoStudioStatus?: (cb: (d: { pesan: string; ok?: boolean; t?: number }) => void) => void;
   openMivoFolder?: () => Promise<{ ok: boolean; dir?: string; error?: string }>;
   openMivoStudio?: () => Promise<{ ok: boolean; error?: string }>;
+  // v1.1.8: JEMBATAN MAGE WEB — semi-otomatis via web mage.space (Gems web, tanpa kunci API)
+  mageWebStart?: (image: string, prompt: string, size: string) => Promise<{ ok: boolean; id?: string; dir?: string; prompt?: string; error?: string }>;
+  mageWebPoll?: (id: string) => Promise<{ done: boolean; image?: string; error?: string }>;
+  mageWebOpen?: () => Promise<{ ok: boolean; error?: string }>;
+  openMageFolder?: () => Promise<{ ok: boolean; dir?: string; error?: string }>;
+  onMageWebStatus?: (cb: (d: { pesan: string; ok?: boolean; t?: number }) => void) => void;
   getAIPrefs?: () => Promise<{ provider: string; quality: string }>;
   setAIPrefs?: (prefs: { provider?: string; quality?: string }) => Promise<{ ok: boolean; error?: string }>;
 }

@@ -71,6 +71,15 @@ contextBridge.exposeInMainWorld("novacutAI", {
   onMivoStudioStatus: (cb) => {
     ipcRenderer.on("mivo:studio-status", (_e, d) => cb?.(d));
   },
+  // v1.1.8: JEMBATAN MAGE WEB — semi-otomatis via web mage.space (Gems web
+  // pengguna, TANPA kunci API — bonus Gems pendaftaran berlaku di web)
+  mageWebStart: (image, prompt, size) => ipcRenderer.invoke("mage:web-start", { image, prompt, size }),
+  mageWebPoll: (id) => ipcRenderer.invoke("mage:web-poll", { id }),
+  openMageFolder: () => ipcRenderer.invoke("mage:open-folder"),
+  mageWebOpen: () => ipcRenderer.invoke("mage:web-open"),
+  onMageWebStatus: (cb) => {
+    ipcRenderer.on("mage:web-status", (_e, d) => cb?.(d));
+  },
   // v1.0.38: preferensi penyedia & kualitas poster (disimpan lokal)
   getAIPrefs: () => ipcRenderer.invoke("ai:get-prefs"),
   setAIPrefs: (prefs) => ipcRenderer.invoke("ai:set-prefs", prefs),

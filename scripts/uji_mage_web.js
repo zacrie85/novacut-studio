@@ -1,0 +1,89 @@
+// ============================================================
+// UJI MAGE WEB v1.1.8 — jembatan semi-otomatis mage.space dalam app
+// Dijalankan dengan BUN: bun scripts/uji_mage_web.js
+// Permintaan pengguna: "buatkan browser tersendiri untuk menu Mage agar bisa
+// mengakses web mage.space" seperti Mivo (QRIS · semi-otomatis) — karena bonus
+// Gems pendaftaran hanya berlaku di APLIKASI WEB (API butuh pembayaran, v1.1.7).
+// ============================================================
+const fs = require("fs");
+
+let jumlah = 0;
+function harus(kondisi, label) {
+  if (kondisi) {
+    console.log(`  ✓ ${label}`);
+    jumlah++;
+  } else {
+    console.error(`  ✗ GAGAL: ${label}`);
+    process.exitCode = 1;
+    jumlah++;
+  }
+}
+function baca(p) {
+  return fs.readFileSync(p, "utf8");
+}
+
+console.log("(A) main.cjs — jembatan Mage Web lengkap (pola Mivo):");
+const mc = baca("electron/main.cjs");
+harus(mc.includes('ipcMain.handle("mage:web-start"'), "handler mage:web-start (folder+clipboard+buka browser)");
+harus(mc.includes('ipcMain.handle("mage:web-poll"'), "handler mage:web-poll (panen + scan folder)");
+harus(mc.includes('ipcMain.handle("mage:open-folder"'), "handler mage:open-folder (buka folder NOVACUT-Mage)");
+harus(mc.includes('ipcMain.handle("mage:web-open"'), "handler mage:web-open (browser Mage manual, tanpa otomasi)");
+harus(mc.includes('path.join(base, "NOVACUT-Mage")'), "folder kerja NOVACUT-Mage (ala NOVACUT-Mivo)");
+harus(mc.includes('partition: "persist:mage"'), "BrowserWindow sesi persist:mage — login & Gems tersimpan");
+harus(mc.includes("https://mage.space/"), "browser memuat mage.space");
+harus(mc.includes("will-download") && mc.includes("HASIL-download-"), "unduhan browser Mage diarahkan ke folder (HASIL-download-*)");
+harus(mc.includes('fs.writeFileSync(path.join(dir, "REFERENSI-frame.png")'), "frame referensi ditulis ke folder (REFERENSI-frame.png)");
+harus(mc.includes("clipboard.writeText(promptFinal"), "prompt final tersalin ke clipboard (fallback manual)");
+harus(mc.includes("skripOtomasiMage"), "skrip otomasi mage.space ada (unggah → prompt → Generate)");
+harus(mc.includes("snapshotImgLamaMage"), "snapshot dini img lama (anti poster tertukar — ala Mivo v1.0.64)");
+harus(mc.includes("tutupMageWebOtomatis"), "browser Mage ditutup otomatis setelah hasil masuk");
+harus(mc.includes('send?.("mage:web-status"'), "status otomasi di-push ke renderer (mage:web-status)");
+harus(mc.includes("jembatan Mage Web habis (12 menit)"), "batas waktu jembatan 12 menit");
+harus(mc.includes("mageWebOtomasi?.selesaiBytes?.has(sha)"), "panen L2: sha256 byte anti poster lama");
+harus(mc.includes("hashSudahAda(h, mageWebOtomasi?.selesaiHash)"), "panen L3: sidik piksel aHash anti poster lama");
+harus(mc.includes("window.__ncPanen"), "panen L1: kandidat wajib muncul SETELAH otomasi (pengamat mutasi)");
+harus(mc.includes("mageGiliranN += 1"), "giliran poster Mage Web dihitung (batch = satu per satu)");
+harus(mc.includes("win = mivoStudioWin"), "sidikDariBytes digeneralisasi (win param — Mivo tak berubah)");
+harus(mc.includes("const list = daftar || mivoStudioOtomasi?.selesaiHash"), "hashSudahAda digeneralisasi (daftar param)");
+harus(mc.includes('payload?.provider === "mageweb" ? "mageweb"'), "prefs whitelist: mageweb MASUK (pelajaran bug v1.0.61)");
+
+console.log("(B) preload + fsBridge — jembatan terekspos ke renderer:");
+const pl = baca("electron/preload.cjs");
+harus(pl.includes('mageWebStart: (image, prompt, size)'), "preload: mageWebStart");
+harus(pl.includes('mageWebPoll: (id)'), "preload: mageWebPoll");
+harus(pl.includes('openMageFolder: ()'), "preload: openMageFolder");
+harus(pl.includes('mageWebOpen: ()'), "preload: mageWebOpen");
+harus(pl.includes('onMageWebStatus: (cb)'), "preload: onMageWebStatus (status live)");
+const fb = baca("src/lib/editor/fsBridge.ts");
+harus(fb.includes("mageWebStart?: (image: string, prompt: string, size: string)"), "tipe bridge: mageWebStart");
+harus(fb.includes("mageWebPoll?: (id: string)"), "tipe bridge: mageWebPoll");
+harus(fb.includes("onMageWebStatus?: (cb:"), "tipe bridge: onMageWebStatus");
+
+console.log("(C) covers.ts — provider mageweb + antrean giliran yang SAMA dgn Mivo:");
+const cv = baca("src/lib/editor/covers.ts");
+harus(cv.includes('prefs?.provider === "mageweb" ? "mageweb"'), "pemetaan provider mageweb di aiPosterizeDataURL");
+harus(cv.includes('if (provider === "mageweb" && window.novacutAI?.mageWebStart)'), "cabang jembatan Mage Web");
+harus(cv.includes("ai.mageWebPoll?.(st.id || \"\")"), "poll hasil tiap 3 dtk");
+harus(cv.includes('_jalurPosterAI = "mage-web"'), "jalur sukses dicatat = mage-web");
+harus(cv.includes("waktu tunggu jembatan Mage Web habis (12 menit)"), "batas 12 menit di renderer");
+harus(cv.includes("return mivoGiliran(giliranMage);"), "antrean giliran global Mivo dipakai (satu browser pada satu waktu)");
+harus(cv.includes('prefs?.provider === "mivo" || prefs?.provider === "mageweb"'), "providerPosterMivo juga True utk mageweb (pratinjau tak buka browser)");
+
+console.log("(D) AIKeyCard — UI pill + kartu Mage Web:");
+const ai = baca("src/components/editor/AIKeyCard.tsx");
+harus(ai.includes('"zai" | "cloudflare" | "mage" | "minimax" | "mivo" | "mageweb"'), "tipe Provider + mageweb");
+harus(ai.includes('gantiProvider("mageweb")'), "pill Mage Web memanggil gantiProvider");
+harus(ai.includes("Mage Web (browser · Gems gratis)"), "pill: Mage Web (browser · Gems gratis)");
+harus(ai.includes('if (p?.provider === "mageweb") setProvider("mageweb");'), "pilihan dipulihkan saat app dibuka");
+harus(ai.includes("● Mage Web siap (browser)"), "badge status Mage Web");
+harus(ai.includes("Gems gratis pendaftaran BERLAKU di sini (web)"), "kartu: Gems gratis berlaku di web (bukan API)");
+harus(ai.includes("Buka Browser Mage (login tersimpan)"), "tombol buka browser Mage");
+harus(ai.includes("Buka folder NOVACUT-Mage"), "tombol buka folder NOVACUT-Mage");
+harus(ai.includes("statusMageWeb.map((s, i)"), "feed status otomasi Mage Web tampil");
+harus(ai.includes("window.novacutAI?.onMageWebStatus?.((d) =>"), "listener status Mage Web terpasang");
+
+console.log("(E) STATIS pendaftaran — suite ikut rilis:");
+const rel = baca("scripts/release.mjs");
+harus(rel.includes('"uji_mage_web"'), "uji_mage_web terdaftar di SUITES release.mjs");
+
+console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);

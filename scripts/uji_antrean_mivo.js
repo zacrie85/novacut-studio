@@ -62,7 +62,7 @@ console.log("(1d) statis — sidik piksel poster + batch BERURUTAN saat Mivo (v1
 harus(main.includes("const skripSidik = `(async (dataUrl)"), "skrip sidik piksel (aHash 8×8) ada di main.cjs");
 harus(main.includes("createImageBitmap") && main.includes("getImageData"), "hash dihitung dari piksel asli (bitmap → kanvas 8×8)");
 harus(main.includes("const hashJauh = (a, b)") && main.includes("beda <= 8"), "pencocokan hash dgn jarak Hamming ≤ 8 (tahan resampling)");
-harus(main.includes("const hashSudahAda = (h)") && main.includes("selesaiHash"), "kandidat panen ditolak bila sidik pikselnya sudah pernah tercatat");
+harus(main.includes("const hashSudahAda = (h, daftar)") && main.includes("selesaiHash"), "kandidat panen ditolak bila sidik pikselnya sudah pernah tercatat (v1.1.8: daftar param utk Mage Web, bawaan tetap daftar Mivo)");
 harus(main.includes("selesaiHash.push(h);"), "sidik poster terpanen dicatat SELAMANYA (bukan cuma URL)");
 const exp = fs.readFileSync("src/lib/editor/exporter.ts", "utf8");
 harus(exp.includes("const mivoUrut = prefsAI?.provider === \"mivo\" && perluCover;"), "penyedia Mivo terdeteksi di runBatchExport — gerbang hanya bila cover memang perlu dibuat (v1.0.77: tanpa cover → video berikutnya langsung diproses)");
@@ -103,7 +103,7 @@ console.log("(1f) statis — panen TANPA CORS + pengamat mutasi + sha256 (v1.0.6
 harus(!main.includes('mode: "cors"'), "KETERGANTUNGAN CORS DIHAPUS — v1.0.66 memakai fetch cors di halaman yang selalu gagal di CDN Mivo → penjaga mati");
 harus(main.includes("const skripSidik = `(async (dataUrl) =>"), "hash kini dari dataURL byte (dikirim main → halaman), bukan fetch URL CDN");
 harus(main.includes("data:application/octet-stream;base64"), "byte diubah jadi dataURL utk di-hash di halaman (createImageBitmap tanpa CORS)");
-harus(main.includes("const sidikDariBytes = async (buf)") && main.includes("const sidikDariUrl = async (url)"), "hash dari BYTE gambar: main unduh (fetch Node tak kenal CORS) → halaman hitung aHash");
+harus(main.includes("const sidikDariBytes = async (buf, win = mivoStudioWin)") && main.includes("const sidikDariUrl = async (url, win = mivoStudioWin)"), "hash dari BYTE gambar: main unduh (fetch Node tak kenal CORS) → halaman hitung aHash (v1.1.8: win param utk Mage Web, bawaan tetap jendela Mivo)");
 harus(main.includes("const skripPanenBaru = `(() =>") && main.includes("new MutationObserver") && main.includes("window.__ncPanen"), "PENGAMAT MUTASI: hanya img yang muncul/berubah src SETELAH otomasi mulai yang bisa jadi kandidat");
 harus(main.includes("window.__ncPanenTGen = Date.now();"), "waktu klik Generate dicatat (tGen) utk batas kandidat baru");
 harus(main.includes("!lama.has(img.src) && panen.has(img.src)"), "kandidat panen wajib tercatat pengamat mutasi + bukan URL lama");

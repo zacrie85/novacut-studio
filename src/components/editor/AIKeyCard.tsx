@@ -9,7 +9,7 @@
 // yang sama dengan di mivo.com/generate/studio, via API resminya sendiri.
 import { useEffect, useState } from "react";
 
-type Provider = "zai" | "cloudflare" | "mage" | "minimax" | "mivo";
+type Provider = "zai" | "cloudflare" | "mage" | "minimax" | "mivo" | "mageweb";
 type Quality = "hd" | "standard";
 
 export default function AIKeyCard() {
@@ -41,6 +41,8 @@ export default function AIKeyCard() {
       // v1.0.61: pill Mivo kini dipulihkan saat app dibuka (dulu tidak ada di
       // sini → tampilan pil kembali ke Z.ai padahal jalur Mivo tersimpan)
       if (p?.provider === "mivo") setProvider("mivo");
+      // v1.1.8: pill Mage Web (browser mage.space — Gems gratis) dipulihkan saat app dibuka
+      if (p?.provider === "mageweb") setProvider("mageweb");
       if (p?.quality === "standard") setQuality("standard");
     });
   }, []);
@@ -59,6 +61,14 @@ export default function AIKeyCard() {
     window.novacutAI?.onMivoStudioStatus?.((d) => {
       if (!d?.pesan) return;
       setStatusMivo((prev) => [`${d.ok ? "✓" : "⚠"} ${d.pesan}`, ...prev].slice(0, 6));
+    });
+  }, []);
+  // v1.1.8: status langkah otomasi Mage Web yang di-push dari main process
+  const [statusMageWeb, setStatusMageWeb] = useState<string[]>([]);
+  useEffect(() => {
+    window.novacutAI?.onMageWebStatus?.((d) => {
+      if (!d?.pesan) return;
+      setStatusMageWeb((prev) => [`${d.ok ? "✓" : "⚠"} ${d.pesan}`, ...prev].slice(0, 6));
     });
   }, []);
 
@@ -205,8 +215,8 @@ export default function AIKeyCard() {
     <div className="space-y-1.5 rounded-md border border-cyan-500/25 bg-cyan-500/[0.06] p-2">
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300/90">Mesin Poster AI</div>
-        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${provider === "cloudflare" ? (hasCF ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300") : provider === "mage" ? (hasMage ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400") : provider === "minimax" ? (hasMiniMax ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400") : provider === "mivo" ? "bg-emerald-500/15 text-emerald-300" : hasKey ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400"}`}>
-          {provider === "cloudflare" ? (hasCF ? "● CF siap (gratis)" : "○ CF belum diisi") : provider === "mage" ? (hasMage ? "● Mage siap (per gambar)" : "○ Mage belum ada kunci") : provider === "minimax" ? (hasMiniMax ? "● MiniMax siap (mesin Mivo)" : "○ MiniMax belum ada kunci") : provider === "mivo" ? "● Jembatan Mivo siap (QRIS)" : hasKey ? "● Kunci Z.ai aktif" : "○ Z.ai belum ada kunci"}
+        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${provider === "cloudflare" ? (hasCF ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300") : provider === "mage" ? (hasMage ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400") : provider === "minimax" ? (hasMiniMax ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400") : provider === "mivo" || provider === "mageweb" ? "bg-emerald-500/15 text-emerald-300" : hasKey ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400"}`}>
+          {provider === "cloudflare" ? (hasCF ? "● CF siap (gratis)" : "○ CF belum diisi") : provider === "mage" ? (hasMage ? "● Mage siap (per gambar)" : "○ Mage belum ada kunci") : provider === "minimax" ? (hasMiniMax ? "● MiniMax siap (mesin Mivo)" : "○ MiniMax belum ada kunci") : provider === "mivo" ? "● Jembatan Mivo siap (QRIS)" : provider === "mageweb" ? "● Mage Web siap (browser)" : hasKey ? "● Kunci Z.ai aktif" : "○ Z.ai belum ada kunci"}
         </span>
       </div>
 
@@ -214,6 +224,7 @@ export default function AIKeyCard() {
         <button onClick={() => gantiProvider("zai")} className={pill(provider === "zai")}>Z.ai (±Rp250/poster)</button>
         <button onClick={() => gantiProvider("cloudflare")} className={pill(provider === "cloudflare")}>Cloudflare (GRATIS)</button>
         <button onClick={() => gantiProvider("mage")} className={pill(provider === "mage")}>Mage (mage.space)</button>
+        <button onClick={() => gantiProvider("mageweb")} className={pill(provider === "mageweb")}>Mage Web (browser · Gems gratis)</button>
         <button onClick={() => gantiProvider("minimax")} className={pill(provider === "minimax")}>MiniMax H3 (mesin Mivo)</button>
         <button onClick={() => gantiProvider("mivo")} className={pill(provider === "mivo")}>Mivo (QRIS · semi-otomatis)</button>
       </div>
@@ -430,6 +441,44 @@ export default function AIKeyCard() {
             {statusMivo.length > 0 && (
               <div className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1.5 text-[10px] leading-relaxed text-gray-300">
                 {statusMivo.map((s, i) => (
+                  <div key={i}>{s}</div>
+                ))}
+              </div>
+            )}
+          </>
+        )
+      ) : provider === "mageweb" ? (
+        !window.novacutAI?.mageWebStart ? (
+          <div className="text-[10px] leading-relaxed text-amber-300/80">
+            Jalur Mage Web tersedia di NOVACUT Studio v1.1.8+ — update aplikasimu.
+          </div>
+        ) : (
+          <>
+            <div className="text-[10px] leading-relaxed text-gray-500">
+              <b className="text-fuchsia-300/90">mage.space via browser dalam app — Gems gratis pendaftaran BERLAKU di sini (web), TANPA kunci API</b> (API Mage butuh pembayaran — v1.1.7). Cara kerja persis seperti Mivo:
+              <br /><b>1.</b> Klik 🌐 <b>Buka Browser Mage</b> → login sekali (login &amp; Gems tersimpan otomatis).
+              <br /><b>2.</b> Klik 🎨 <b>Buat Ulang Poster</b> → app otomatis: buka mage.space, unggah <b>REFERENSI-frame.png</b> (folder <b>NOVACUT-Mage</b>), isi prompt, klik Generate — langkah yang gagal dilanjutkan manual (prompt di clipboard).
+              <br /><b>3.</b> Hasil dipanen otomatis (dari halaman ATAU klik Download di browser Mage → langsung masuk folder) → jadi cover (tunggu maks 12 menit) → browser ditutup otomatis.
+              <br /><b>4.</b> Banyak video? BERURUTAN satu per satu — folder dibersihkan + browser baru tiap giliran; <b>sidik piksel</b> anti poster tertukar.
+              <br /><b>5.</b> Poster via API (Mage API/Z.ai/Cloudflare/MiniMax) tetap tersedia bila akunmu sudah punya pembayaran API.
+            </div>
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              <button
+                onClick={() => void window.novacutAI?.mageWebOpen?.()}
+                className="rounded-md border border-fuchsia-500/50 bg-fuchsia-500/15 px-2 py-1 text-[10px] font-semibold text-fuchsia-100 transition hover:border-fuchsia-400"
+              >
+                🌐 Buka Browser Mage (login tersimpan)
+              </button>
+              <button
+                onClick={() => void window.novacutAI?.openMageFolder?.()}
+                className="rounded-md border border-fuchsia-500/40 bg-fuchsia-500/10 px-2 py-1 text-[10px] font-semibold text-fuchsia-100 transition hover:border-fuchsia-400"
+              >
+                📁 Buka folder NOVACUT-Mage
+              </button>
+            </div>
+            {statusMageWeb.length > 0 && (
+              <div className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1.5 text-[10px] leading-relaxed text-gray-300">
+                {statusMageWeb.map((s, i) => (
                   <div key={i}>{s}</div>
                 ))}
               </div>

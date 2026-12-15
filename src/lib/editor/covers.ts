@@ -1479,11 +1479,13 @@ export function terjemahkanKesalahanAI(raw: string): string {
 /** v1.0.71: penyedia poster aktif = MIVO? Dipakai jalur PRATINJAU otomatis agar
  * studio Mivo TIDAK dibuka saat pengguna sekadar memilih gaya poster (browser +
  * kredit Mivo hanya boleh terpakai saat Export & Split diklik / tombol "Buat
- * Ulang Poster (AI)" yang ditekan pengguna secara sadar). */
+ * Ulang Poster (AI)" yang ditekan pengguna secara sadar).
+ * v1.1.8: MAGE WEB ikut aturan yang sama — browser Mage juga TIDAK dibuka saat
+ * sekadar memilih gaya poster; hanya saat Export & Split / Buat Ulang Poster. */
 export async function providerPosterMivo(): Promise<boolean> {
   try {
     const prefs = await window.novacutAI?.getAIPrefs?.().catch(() => null);
-    return prefs?.provider === "mivo";
+    return prefs?.provider === "mivo" || prefs?.provider === "mageweb";
   } catch {
     return false;
   }
@@ -1499,7 +1501,9 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
     // v1.0.47: penyedia ke-3 Mage (mage.space — gpt-image, ±9 Gems/poster)
     // v1.0.55: penyedia ke-4 MiniMax H3 (platform.minimax.io — mesin "Minimax H3" di mivo.com)
     // v1.0.56: penyedia ke-5 MIVO (jembatan semi-otomatis via web — kredit QRIS)
-    const provider = prefs?.provider === "cloudflare" ? "cloudflare" : prefs?.provider === "mage" ? "mage" : prefs?.provider === "minimax" ? "minimax" : prefs?.provider === "mivo" ? "mivo" : "zai";
+    // v1.1.8: penyedia ke-6 MAGE WEB (jembatan semi-otomatis via web mage.space —
+    // Gems web pengguna, TANPA kunci API; bonus Gems pendaftaran berlaku di web)
+    const provider = prefs?.provider === "cloudflare" ? "cloudflare" : prefs?.provider === "mage" ? "mage" : prefs?.provider === "minimax" ? "minimax" : prefs?.provider === "mivo" ? "mivo" : prefs?.provider === "mageweb" ? "mageweb" : "zai";
     const quality = prefs?.quality === "standard" ? "standard" : "hd";
     // v1.0.56: JEMBATAN MIVO — start (folder+clipboard+buka Mivo) lalu poll hasil
     // dari folder NOVACUT-Mivo tiap 3 dtk, maks 12 menit (bukan Promise.race AI).
@@ -1550,6 +1554,43 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
         return null;
       };
       return mivoGiliran(giliranMivo);
+    }
+    // v1.1.8: JEMBATAN MAGE WEB — start (folder NOVACUT-Mage + clipboard + buka
+    // mage.space dalam app) lalu poll hasil tiap 3 dtk, maks 12 menit. Antrean
+    // giliran global mivoGiliran yang SAMA dipakai → satu browser dalam app pada
+    // satu waktu, poster batch diproses berurutan satu per satu (ala Mivo).
+    if (provider === "mageweb" && window.novacutAI?.mageWebStart) {
+      // v1.1.8: konstanta lokal — TS tak bisa menurunkan window.novacutAI ke
+      // dalam closure (pola lama Mivo menimbulkan 4 error TS; cabang baru bersih)
+      const ai = window.novacutAI;
+      const giliranMage = async (): Promise<string | null> => {
+        const st = await ai.mageWebStart?.(frameUrl, prompt, size);
+        if (!st?.ok) {
+          _kesalahanPosterAI = terjemahkanKesalahanAI(String(st?.error || "jembatan Mage Web gagal dimulai"));
+          _jalurPosterAI = "";
+          return null;
+        }
+        _jalurPosterAI = "mage-web";
+        const t0 = Date.now();
+        while (Date.now() - t0 < 12 * 60 * 1000) {
+          await new Promise((r) => setTimeout(r, 3000));
+          const p = await ai.mageWebPoll?.(st.id || "");
+          if (p?.done) {
+            if (p.image) {
+              _kesalahanPosterAI = "";
+              _alasanJalur = "";
+              return p.image;
+            }
+            _kesalahanPosterAI = terjemahkanKesalahanAI(String(p.error || "jembatan Mage Web gagal"));
+            _jalurPosterAI = "";
+            return null;
+          }
+        }
+        _kesalahanPosterAI = terjemahkanKesalahanAI("waktu tunggu jembatan Mage Web habis (12 menit)");
+        _jalurPosterAI = "";
+        return null;
+      };
+      return mivoGiliran(giliranMage);
     }
     const res = await Promise.race([
       // v1.0.52: opts.bgOnly → main process langsung txt2img (plate latar kosong);
