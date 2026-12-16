@@ -1775,8 +1775,11 @@ function registerFSIpc() {
     const imgKomposer = () => {
       const kot = kotKomposer();
       if (!kot) return [];
-      const r = kot.getBoundingClientRect();
-      return [...document.querySelectorAll("img")].filter((im) => { const ir = im.getBoundingClientRect(); const cx = ir.x + ir.width / 2, cy = ir.y + ir.height / 2; return ir.width >= 28 && ir.height >= 28 && cx > r.x - 30 && cx < r.x + r.width + 30 && cy > r.y - 30 && cy < r.y + r.height + 30; });
+      // v1.2.9: DOM-CONTAINMENT — hanya <img> yang benar-benar anak kandung
+      // komposer. Verifikasi posisi (overlap rect) SALAH menghitung gambar feed
+      // yang berada DI BELAKANG overlay komposer (laporan video pengguna:
+      // gerbang terbuka palsu padahal gambar referensi tidak masuk).
+      return [...kot.querySelectorAll("img")].filter((im) => { const ir = im.getBoundingClientRect(); return ir.width >= 28 && ir.height >= 28; });
     };`;
   // FASE 3/4 — pilih model GPT Image 2.5 Flare (DIPILIH TERAKHIR v1.2.7)
   const skripModelMage = () => `(async () => {
@@ -1828,9 +1831,10 @@ function registerFSIpc() {
     let sebelum = new Set();
     try { const r0 = ${snapJson}; const arr0 = typeof r0 === "string" ? JSON.parse(r0) : r0; sebelum = new Set(arr0); } catch {}
     await sleep(1200);
-    if (!kotKomposer()) return { terverifikasi: false, baru: 0, alasan: "komposer tidak ketemu — verifikasi ketat menutup gerbang" };
+    if (!kotKomposer()) return { terverifikasi: false, kuat: false, baru: 0, alasan: "komposer tidak ketemu — verifikasi ketat menutup gerbang" };
     const baru = imgKomposer().filter((i) => !sebelum.has((i.src || "").slice(0, 80)));
-    return { terverifikasi: baru.length > 0, baru: baru.length };
+    const kuat = baru.some((i) => (i.src || "").indexOf("blob:") === 0 || (i.src || "").indexOf("data:image") === 0);
+    return { terverifikasi: baru.length > 0, kuat, baru: baru.length, alasan: baru.length ? "" : "tidak ada <img> BARU yang anak kandung komposer (gambar feed di belakang overlay tidak dihitung)" };
   })()`;
   // FASE 3+4/4 — prompt (persis template v1.2.4, anti duplikat) + Generate + panen
   const skripTeksMage = (promptJson, klikGen) => `(async () => {
@@ -1921,17 +1925,32 @@ function registerFSIpc() {
         } catch {}
         try { await wc.executeJavaScript(skripFokusKomposer, false); } catch {}
         try { wc.focus(); } catch {}
-        await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 2, windowsVirtualKeyCode: 17, code: "ControlLeft", nativeVirtualKeyCode: 17 });
-        await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 2, windowsVirtualKeyCode: 86, code: "KeyV", nativeVirtualKeyCode: 86 });
-        await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 2, windowsVirtualKeyCode: 86, code: "KeyV", nativeVirtualKeyCode: 86 });
-        await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 2, windowsVirtualKeyCode: 17, code: "ControlLeft", nativeVirtualKeyCode: 17 });
-        await sleepMain(1800);
+        // v1.2.9: PASTE NATIF ELECTRON — wc.paste() menjalankan perintah paste
+        // yang SAMA dengan menu Edit > Paste / Ctrl+V fisik; key-event CDP
+        // sering TIDAK memicu paste native (video pengguna: prompt+model masuk
+        // tapi gambar tak pernah masuk). Detektor dipasang dulu → kita TAHU
+        // apakah paste benar-benar sampai ke Mage.
+        let pasteLog = null;
+        try { await wc.executeJavaScript(skripPerekamPaste, false); } catch {}
+        try { wc.paste(); } catch {}
+        await sleepMain(1500);
+        try { pasteLog = JSON.parse(await wc.executeJavaScript(skripBacaPasteLog, false)) || null; } catch {}
+        if (!pasteLog || !pasteLog.img) {
+          // CADANGAN — key-event Ctrl+V (bila paste natif tak sampai)
+          await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 2, windowsVirtualKeyCode: 17, code: "ControlLeft", nativeVirtualKeyCode: 17 });
+          await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 2, windowsVirtualKeyCode: 86, code: "KeyV", nativeVirtualKeyCode: 86 });
+          await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 2, windowsVirtualKeyCode: 86, code: "KeyV", nativeVirtualKeyCode: 86 });
+          await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 2, windowsVirtualKeyCode: 17, code: "ControlLeft", nativeVirtualKeyCode: 17 });
+          await sleepMain(1500);
+          try { pasteLog = JSON.parse(await wc.executeJavaScript(skripBacaPasteLog, false)) || pasteLog; } catch {}
+        }
+        await sleepMain(800);
         try {
           const rc0 = await wc.executeJavaScript(skripCekGambar(JSON.stringify(snap0 || "")), false);
-          if (rc0 && rc0.terverifikasi) return { ok: true, cara: "clipboard (Ctrl+C) + Ctrl+V nyata — TERVERIFIKASI" };
-          cara0 = "Ctrl+V nyata terkirim tapi thumbnail belum terlihat";
-        } catch (e0) { cara0 = "cek Ctrl+V: " + String((e0 && e0.message) || e0).slice(0, 60); }
-      } catch (e0) { cara0 = "clipboard/Ctrl+V: " + String((e0 && e0.message) || e0).slice(0, 60); }
+          if (rc0 && rc0.terverifikasi) return { ok: true, cara: "clipboard (Ctrl+C) + paste NATIF wc.paste() — event paste " + (pasteLog && pasteLog.img ? "SAMPAI (" + String((pasteLog.types || []).join(",")).slice(0, 40) + ")" : "?") + " — TERVERIFIKASI" + (rc0.kuat ? " [blob/data]" : "") };
+          cara0 = "paste natif+Ctrl+V terkirim" + (pasteLog ? " (event paste: " + (pasteLog.img ? "SAMPAI dgn gambar" : "sampai TANPA gambar") + ")" : " (event paste TIDAK sampai)") + " tapi thumbnail belum terlihat";
+        } catch (e0) { cara0 = "cek paste: " + String((e0 && e0.message) || e0).slice(0, 60); }
+      } catch (e0) { cara0 = "clipboard/paste: " + String((e0 && e0.message) || e0).slice(0, 60); }
       // LAPIS 1 — input[type=file] yang sudah ada di DOM
       try {
         const doc = await dbg.sendCommand("DOM.getDocument", { depth: 1 });
@@ -1958,7 +1977,22 @@ function registerFSIpc() {
           await dbg.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x: k.x, y: k.y, button: "left", clickCount: 1 });
           await dbg.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x: k.x, y: k.y, button: "left", clickCount: 1 });
           const t0 = Date.now();
-          while (!backend && Date.now() - t0 < 5000) await sleepMain(200);
+          let cobaMenu = false;
+          while (!backend && Date.now() - t0 < 6000) {
+            await sleepMain(200);
+            // "+" Mage kerap membuka MENU KUSTOM — klik nyata item
+            // "Upload from computer" ~1.2 dtk setelah "+" → dialog native
+            if (!cobaMenu && Date.now() - t0 > 1200) {
+              cobaMenu = true;
+              try {
+                const mk = JSON.parse(await wc.executeJavaScript(skripMenuUnggah, false));
+                if (mk && typeof mk.x === "number") {
+                  await dbg.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x: mk.x, y: mk.y, button: "left", clickCount: 1 });
+                  await dbg.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x: mk.x, y: mk.y, button: "left", clickCount: 1 });
+                }
+              } catch {}
+            }
+          }
           if (backend) {
             await dbg.sendCommand("DOM.setFileInputFiles", { files: [filePath], backendNodeId: backend });
             return { ok: true, cara: "CDP klik '" + (k.label || "?") + "' + intersep dialog" };
@@ -2032,6 +2066,31 @@ function registerFSIpc() {
     const r = ta.getBoundingClientRect();
     return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) });
   })()`;
+  // v1.2.9: DETEKTOR EVENT PASTE — bukti apakah paste benar-benar SAMPAI ke
+  // Mage (sebelumnya kita menembak Ctrl+V buta tanpa tahu sampai/tidak).
+  const skripPerekamPaste = `(() => {
+    try {
+      window.__ncPasteLog = null;
+      window.addEventListener("paste", (e) => {
+        try {
+          const items = [...((e.clipboardData && e.clipboardData.items) || [])].map((i) => i.type);
+          window.__ncPasteLog = { types: items, img: items.some((t) => String(t).indexOf("image/") === 0), prevented: e.defaultPrevented };
+        } catch (er) { window.__ncPasteLog = { types: [], img: false, prevented: false, err: String(er).slice(0, 60) }; }
+      }, true);
+      return "rekam";
+    } catch (e) { return "gagal: " + String(e).slice(0, 60); }
+  })()`;
+  const skripBacaPasteLog = `JSON.stringify(window.__ncPasteLog || null)`;
+  // v1.2.9: item menu "Upload from computer" — tombol "+" Mage kerap membuka
+  // MENU KUSTOM (bukan dialog native langsung); item itu yang membuka dialog
+  // yang kita intersep. Diklik nyata ~1.2 dtk setelah "+".
+  const skripMenuUnggah = `(async () => {
+    ${dasarMage}
+    const el = [...document.querySelectorAll('button,[role="button"],[role="menuitem"],li,label,span,div')].filter((e) => tampil(e) && /(upload|unggah|computer|komputer|device|perangkat|from file|dari file|pilih berkas|choose file|browse|galeri)/i.test((e.textContent || "").trim()) && (e.textContent || "").trim().length < 40 && e.getBoundingClientRect().width > 40 && e.getBoundingClientRect().width < 420 && e.getBoundingClientRect().y > window.innerHeight * 0.2).sort((a, z) => a.textContent.length - z.textContent.length)[0];
+    if (!el) return "{}";
+    const r = el.getBoundingClientRect();
+    return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), label: (el.textContent || "").trim().slice(0, 24) });
+  })()`;
   const jalankanOtomasiMage = async () => {
     if (!mageWebWin || mageWebWin.isDestroyed() || !mageWebOtomasi) return;
     try {
@@ -2065,7 +2124,7 @@ function registerFSIpc() {
         o.jalan = false;
         return;
       }
-      statusMage("🤖 (1/4): memasukkan gambar referensi (frame adegan video) — clipboard Ctrl+C → Ctrl+V nyata + klik tombol + secara NYATA via mesin Chrome…", true);
+      statusMage("🤖 (1/4): memasukkan gambar referensi (frame adegan video) — klik kotak prompt → paste NATIF + Ctrl+V + klik tombol + secara NYATA via mesin Chrome…", true);
       let snap0 = "";
       try { snap0 = await wc.executeJavaScript(skripSnapImg, false); } catch {}
       const cdp = mageWebFileRef && fs.existsSync(mageWebFileRef) ? await unggahCdpMage(wc, mageWebFileRef, snap0) : { ok: false, cara: "", alasan: "file referensi belum tersedia" };
@@ -2077,6 +2136,12 @@ function registerFSIpc() {
         try { const rc = await wc.executeJavaScript(skripCekGambar(JSON.stringify(snap0 || "")), false); if (rc && rc.terverifikasi) { gambar = true; cara = cdp.ok ? cdp.cara : (rU && rU.cara) || ""; } } catch {}
       }
       if (Array.isArray(rU && rU.catatan) && rU.catatan.length) statusMage("catatan gambar: " + rU.catatan.join("; "), false);
+      try {
+        const pl = await wc.executeJavaScript(skripBacaPasteLog, false);
+        const p = pl ? JSON.parse(pl) : null;
+        if (p) statusMage(p.img ? "📋 Detektor: event paste SAMPAI ke Mage (" + String((p.types || []).join(",") || "?").slice(0, 60) + ")" : "📋 Detektor: event paste sampai TANPA gambar (" + String((p.types || []).join(",") || "kosong").slice(0, 60) + ") — clipboard berisi teks/bukan gambar", false);
+        else statusMage("📋 Detektor: event paste TIDAK sampai ke Mage — fokus/tujuan paste bermasalah", false);
+      } catch {}
       // GERBANG (permintaan pengguna): gambar belum masuk → JANGAN kirim prompt
       if (!gambar) {
         o.gambarCoba = (o.gambarCoba || 0) + 1;

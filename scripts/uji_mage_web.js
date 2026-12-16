@@ -177,7 +177,7 @@ harus(mc.includes("clipboard.writeImage") && mc.includes("nativeImage.createFrom
 harus((mc.match(/Input\.dispatchKeyEvent/g) || []).length >= 4, "Ctrl+V NYATA via CDP Input.dispatchKeyEvent (keyDown Ctrl + keyDown V + keyUp V + keyUp Ctrl) — input terpercaya, paste native browser");
 harus(mc.includes("windowsVirtualKeyCode: 86") && mc.includes("windowsVirtualKeyCode: 17"), "kode tombol V + Ctrl benar (86/17)");
 harus(mc.includes("const skripFokusKomposer"), "komposer difokus sebelum Ctrl+V (paste menempel pada elemen aktif)");
-harus(mc.includes("clipboard (Ctrl+C) + Ctrl+V nyata — TERVERIFIKASI"), "jalur Ctrl+V diverifikasi langsung (diff snapshot) sebelum lanjut lapis lain");
+harus(mc.includes("paste NATIF wc.paste()") && mc.includes("TERVERIFIKASI"), "jalur paste diverifikasi langsung (diff snapshot ketat) sebelum lanjut lapis lain");
 harus(mc.indexOf("(1/4): memasukkan gambar referensi") < mc.indexOf("(2/4): klik lagi kolom prompt") && mc.indexOf("(2/4): klik lagi kolom prompt") < mc.indexOf("(3/4): memilih model") && mc.indexOf("(3/4): memilih model") < mc.indexOf("(4/4): klik tombol Generate"), "urutan kode: gambar → prompt → model → Generate (model TERAKHIR)");
 harus(mc.includes("prompt TIDAK dikirim sebelum gambar masuk") && mc.includes("o.gambarCoba"), "GERBANG: gambar belum masuk → prompt TIDAK jalan (percobaan dihitung, maksimal 3)");
 harus(mc.includes("otomasi berhenti total") && mc.includes("prompt & model DILEWATI"), "3 percobaan gagal → otomasi berhenti total + instruksi manual lengkap");
@@ -196,5 +196,16 @@ harus(mc.includes("const skripKotakKomposer"), "koordinat kotak prompt untuk kli
 harus((mc.match(/Input\.dispatchMouseEvent/g) || []).length >= 6, "klik nyata ×3 pasang: kotak prompt (sebelum paste) + tombol +/Reference + klik LAGI kolom prompt (sebelum mengetik)");
 harus(mc.includes("KLIK NYATA pada KOTAK PROMPT dulu"), "urutan persis pengguna: klik box prompt → paste gambar");
 harus(mc.includes("klik lagi kolom prompt"), "fase 2: klik LAGI kolom prompt → baru prompt dimasukan");
+
+console.log("(N) v1.2.9 — dari VIDEO pengguna (prompt+model masuk, gambar TIDAK pernah masuk): paste NATIF Electron wc.paste() (bukan hanya key-event) + DETEKTOR event paste + verifikasi DOM-CONTAINMENT (hanya img anak kandung komposer — gambar feed DI BELAKANG overlay TIDAK dihitung) + klik menu 'Upload from computer':");
+harus(mc.includes("wc.paste()"), "paste NATIF Electron (jalur sama dgn menu Edit > Paste / Ctrl+V fisik — key-event CDP sering TIDAK memicu paste native)");
+harus(mc.includes("const skripPerekamPaste") && mc.includes("__ncPasteLog"), "DETEKTOR event paste dipasang — bukti apakah paste benar-benar sampai ke Mage");
+harus(mc.includes("const skripBacaPasteLog"), "log paste dibaca balik & dilaporkan ke feed");
+harus(mc.includes('kot.querySelectorAll("img")'), "verifikasi DOM-CONTAINMENT: hanya <img> anak kandung komposer — gambar feed di belakang overlay tak mungkin terhitung (akar gerbang bocor v1.2.8)");
+harus(mc.includes("blob:") && mc.includes("data:image"), "sinyal kuat thumbnail blob:/data: (preview unggahan) — feed CDN tidak mungkin lolos");
+harus(mc.includes("event paste SAMPAI ke Mage"), "feed menjelaskan hasil detektor paste (diagnostik jujur)");
+harus(mc.includes("const skripMenuUnggah"), "item menu 'Upload from computer' diklik nyata ~1.2 dtk setelah '+' (bila + membuka menu kustom Mage)");
+harus(mc.includes("anak kandung komposer"), "alasan gerbang tertulis: img di luar komposer tidak dihitung");
+harus(mc.includes("paste natif+Ctrl+V terkirim"), "cara0 menjelaskan dua jalur paste + status detektor");
 
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);
