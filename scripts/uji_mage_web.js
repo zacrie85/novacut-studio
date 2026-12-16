@@ -157,7 +157,7 @@ harus(mc.includes("const tombolPlus"), "tombol '+' komposer juga dicoba (selain 
 harus(mc.includes("mageWebFileRef = pathRef"), "lokasi REFERENSI-frame.png disimpan utk CDP");
 harus(mc.includes("executeJavaScript(skripModelMage(), false)") && mc.includes('executeJavaScript(skripTeksMage(JSON.stringify(o.prompt || ""), JSON.stringify(false))'), "semua fase TANPA userGesture — klik sintetis tak pernah membuka dialog file native");
 harus((jk.match(/await tidur\(1000\)/g) || []).length === 3, "JEDA 1 DTK antar fase (gambar→prompt→model→generate), persis permintaan pengguna");
-harus(mc.includes("(1/4): memasukkan gambar referensi") && mc.includes("(2/4): memasukkan prompt") && mc.includes("(3/4): memilih model") && mc.includes("(4/4): klik tombol Generate"), "status feed menyebut urutan BARU 1/4 gambar → 2/4 prompt → 3/4 model → 4/4 generate");
+harus(mc.includes("(1/4): memasukkan gambar referensi") && mc.includes("(2/4): klik lagi kolom prompt") && mc.includes("(3/4): memilih model") && mc.includes("(4/4): klik tombol Generate"), "status feed menyebut urutan BARU 1/4 gambar → 2/4 klik kolom+prompt → 3/4 model → 4/4 generate");
 harus(mc.includes("Gambar referensi masuk & TERVERIFIKASI"), "feed lapor gambar TERVERIFIKASI (bukan sekadar 'masuk')");
 harus(mc.includes("(generate|dream|create|send|run|submit|buat)"), "tombol 'Buat' (UI Indonesia) juga dicocokkan utk Generate");
 
@@ -178,11 +178,23 @@ harus((mc.match(/Input\.dispatchKeyEvent/g) || []).length >= 4, "Ctrl+V NYATA vi
 harus(mc.includes("windowsVirtualKeyCode: 86") && mc.includes("windowsVirtualKeyCode: 17"), "kode tombol V + Ctrl benar (86/17)");
 harus(mc.includes("const skripFokusKomposer"), "komposer difokus sebelum Ctrl+V (paste menempel pada elemen aktif)");
 harus(mc.includes("clipboard (Ctrl+C) + Ctrl+V nyata — TERVERIFIKASI"), "jalur Ctrl+V diverifikasi langsung (diff snapshot) sebelum lanjut lapis lain");
-harus(mc.indexOf("(1/4): memasukkan gambar referensi") < mc.indexOf("(2/4): memasukkan prompt") && mc.indexOf("(2/4): memasukkan prompt") < mc.indexOf("(3/4): memilih model") && mc.indexOf("(3/4): memilih model") < mc.indexOf("(4/4): klik tombol Generate"), "urutan kode: gambar → prompt → model → Generate (model TERAKHIR)");
+harus(mc.indexOf("(1/4): memasukkan gambar referensi") < mc.indexOf("(2/4): klik lagi kolom prompt") && mc.indexOf("(2/4): klik lagi kolom prompt") < mc.indexOf("(3/4): memilih model") && mc.indexOf("(3/4): memilih model") < mc.indexOf("(4/4): klik tombol Generate"), "urutan kode: gambar → prompt → model → Generate (model TERAKHIR)");
 harus(mc.includes("prompt TIDAK dikirim sebelum gambar masuk") && mc.includes("o.gambarCoba"), "GERBANG: gambar belum masuk → prompt TIDAK jalan (percobaan dihitung, maksimal 3)");
 harus(mc.includes("otomasi berhenti total") && mc.includes("prompt & model DILEWATI"), "3 percobaan gagal → otomasi berhenti total + instruksi manual lengkap");
 harus(mc.includes("JSON.stringify(false)), false)"), "fase prompt TIDAK mengklik Generate (ditahan sampai model dipilih)");
 harus(mc.includes("const skripGenerateMage") && mc.includes("executeJavaScript(skripGenerateMage, false)"), "Generate TERPISAH — baru diklik SETELAH gambar+prompt+model lengkap");
 harus(mc.includes("const skripKomposerMage") && mc.includes("executeJavaScript(skripKomposerMage, false)"), "gerbang komposer ringan tanpa efek samping sebelum fase gambar");
+
+console.log("(M) v1.2.8 — GERBANG BOCOR DITUTUP (verifikasi ketat: hanya img DI DALAM area komposer, ≥28px) + urutan klik persis pengguna: klik KOTAK PROMPT → paste → klik LAGI kolom prompt → prompt (laporan: gambar tak masuk tapi prompt/model/generate jalan):");
+harus(mc.includes("const kotKomposer") && mc.includes("const imgKomposer"), "AREA KOMPOSER didefinisikan (kotak prompt + tombolnya) — dasar verifikasi ketat");
+harus(mc.includes("ir.width >= 28") && mc.includes("ir.height >= 28"), "hanya gambar ≥28px dihitung (avatar/ikon halaman TIDAK ikut dihitung)");
+harus(mc.includes("komposer tidak ketemu — verifikasi ketat menutup gerbang"), "komposer tak ketemu = TIDAK terverifikasi (gerbang menutup, tidak lolos)");
+harus(mc.includes("imgKomposer().map((i) => (i.src || \"\").slice(0, 80)).sort()"), "snapshot awal HANYA img area komposer (dasar diff konsisten)");
+harus(mc.includes("imgKomposer().filter((i) => !sebelum.has((i.src || \"\").slice(0, 80)))"), "skripGambarMage + skripCekGambar sama-sama KETAT (area komposer)");
+harus(!mc.includes('map((i) => (i.src || "").slice(0, 80)).filter((s) => s && !sebelum.has(s))'), "verifikasi lama SEMUA-img halaman HILANG (sumber false positive gerbang bocor)");
+harus(mc.includes("const skripKotakKomposer"), "koordinat kotak prompt untuk klik nyata CDP");
+harus((mc.match(/Input\.dispatchMouseEvent/g) || []).length >= 6, "klik nyata ×3 pasang: kotak prompt (sebelum paste) + tombol +/Reference + klik LAGI kolom prompt (sebelum mengetik)");
+harus(mc.includes("KLIK NYATA pada KOTAK PROMPT dulu"), "urutan persis pengguna: klik box prompt → paste gambar");
+harus(mc.includes("klik lagi kolom prompt"), "fase 2: klik LAGI kolom prompt → baru prompt dimasukan");
 
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);

@@ -1755,6 +1755,28 @@ function registerFSIpc() {
       }
       if (!model) catatan.push("model: tetap bawaan setelah 3 coba — pilih GPT Image 2.5 Flare manual di mage.space (poster tetap dibuat)");
       return model;
+    };
+    // v1.2.8: AREA KOMPOSER utk verifikasi KETAT — kotak prompt + tombol-tombolnya
+    // (leluhur ta yang juga berisi <button>). Verifikasi lama menghitung SEMUA
+    // <img> halaman → avatar/thumbnail halaman yang kebetulan muncul dianggap
+    // "gambar referensi masuk" → gerbang bocor (laporan pengguna v1.2.7).
+    const kotKomposer = () => {
+      const ta = kandidat()[0];
+      if (!ta) return null;
+      let el = ta;
+      for (let i = 0; i < 6 && el && el !== document.body; i++) {
+        el = el.parentElement;
+        if (!el) break;
+        const r = el.getBoundingClientRect();
+        if (el.querySelector("button") && r.width > 250 && r.height < 420 && r.width < window.innerWidth * 0.95) break;
+      }
+      return el && el !== document.body ? el : null;
+    };
+    const imgKomposer = () => {
+      const kot = kotKomposer();
+      if (!kot) return [];
+      const r = kot.getBoundingClientRect();
+      return [...document.querySelectorAll("img")].filter((im) => { const ir = im.getBoundingClientRect(); const cx = ir.x + ir.width / 2, cy = ir.y + ir.height / 2; return ir.width >= 28 && ir.height >= 28 && cx > r.x - 30 && cx < r.x + r.width + 30 && cy > r.y - 30 && cy < r.y + r.height + 30; });
     };`;
   // FASE 3/4 — pilih model GPT Image 2.5 Flare (DIPILIH TERAKHIR v1.2.7)
   const skripModelMage = () => `(async () => {
@@ -1765,7 +1787,11 @@ function registerFSIpc() {
     return res;
   })()`;
   // Snapshot src <img> (urut) — dipakai main SEBELUM unggah utk verifikasi diff
-  const skripSnapImg = `JSON.stringify([...document.querySelectorAll("img")].map((i) => (i.src || "").slice(0, 80)).sort())`;
+  // v1.2.8: snapshot HANYA img di dalam area komposer (dasar diff ketat)
+  const skripSnapImg = `(async () => {
+    ${dasarMage}
+    return JSON.stringify(imgKomposer().map((i) => (i.src || "").slice(0, 80)).sort());
+  })()`;
   // FASE 2/4 — gambar referensi: input-file → tombol Reference/"+" → paste/drop,
   // lalu VERIFIKASI: thumbnail <img> BARU yang muncul vs snapshot sebelumnya
   const skripGambarMage = (imgJson, snapJson) => `(async () => {
@@ -1790,16 +1816,20 @@ function registerFSIpc() {
     }
     await sleep(1800);
     let baru = 0;
-    try { baru = [...document.querySelectorAll("img")].map((i) => (i.src || "").slice(0, 80)).filter((s) => s && !sebelum.has(s)).length; } catch {}
+    try { baru = imgKomposer().filter((i) => !sebelum.has((i.src || "").slice(0, 80))).length; } catch {}
     if (ok && !baru) catatan.push("percobaan '" + cara + "' terkirim tapi thumbnail belum terlihat — dicek ulang");
     return { terverifikasi: baru > 0, cara: ok ? cara : "", baru, catatan };
   })()`;
   // Cek ulang thumbnail (bisa butuh 2-3 dtk muncul setelah file disetel)
+  // v1.2.8: cek ulang KETAT — hanya img BARU di dalam area komposer (≥28px,
+  // bukan ikon); komposer tak ketemu = TIDAK terverifikasi (gerbang menutup)
   const skripCekGambar = (snapJson) => `(async () => {
+    ${dasarMage}
     let sebelum = new Set();
     try { const r0 = ${snapJson}; const arr0 = typeof r0 === "string" ? JSON.parse(r0) : r0; sebelum = new Set(arr0); } catch {}
     await sleep(1200);
-    const baru = [...document.querySelectorAll("img")].map((i) => (i.src || "").slice(0, 80)).filter((s) => s && !sebelum.has(s));
+    if (!kotKomposer()) return { terverifikasi: false, baru: 0, alasan: "komposer tidak ketemu — verifikasi ketat menutup gerbang" };
+    const baru = imgKomposer().filter((i) => !sebelum.has((i.src || "").slice(0, 80)));
     return { terverifikasi: baru.length > 0, baru: baru.length };
   })()`;
   // FASE 3+4/4 — prompt (persis template v1.2.4, anti duplikat) + Generate + panen
@@ -1879,6 +1909,16 @@ function registerFSIpc() {
         const img = nativeImage.createFromPath(filePath);
         if (img.isEmpty()) throw new Error("file referensi tidak bisa dibaca jadi gambar");
         clipboard.writeImage(img);
+        // KLIK NYATA pada KOTAK PROMPT dulu (persis deskripsi pengguna: "klik
+        // box tempat memasukan prompt → paste gambar") — klik terpercaya CDP,
+        // komposer benar-benar aktif menerima paste
+        try {
+          const kk = JSON.parse(await wc.executeJavaScript(skripKotakKomposer, false));
+          if (kk && typeof kk.x === "number") {
+            await dbg.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x: kk.x, y: kk.y, button: "left", clickCount: 1 });
+            await dbg.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x: kk.x, y: kk.y, button: "left", clickCount: 1 });
+          }
+        } catch {}
         try { await wc.executeJavaScript(skripFokusKomposer, false); } catch {}
         try { wc.focus(); } catch {}
         await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 2, windowsVirtualKeyCode: 17, code: "ControlLeft", nativeVirtualKeyCode: 17 });
@@ -1984,6 +2024,14 @@ function registerFSIpc() {
     try { window.__ncPanenT = Date.now(); } catch (e) {}
     return res;
   })()`;
+  // v1.2.8: KOORDINAT KOTAK PROMPT utk klik nyata CDP (pusat elemen, CSS px)
+  const skripKotakKomposer = `(async () => {
+    ${dasarMage}
+    const ta = kandidat()[0];
+    if (!ta) return "{}";
+    const r = ta.getBoundingClientRect();
+    return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) });
+  })()`;
   const jalankanOtomasiMage = async () => {
     if (!mageWebWin || mageWebWin.isDestroyed() || !mageWebOtomasi) return;
     try {
@@ -2046,7 +2094,18 @@ function registerFSIpc() {
       statusMage(`✓ Gambar referensi masuk & TERVERIFIKASI (thumbnail terlihat) — ${cara}`, true);
       await tidur(1000); // JEDA 1 DTK (permintaan pengguna)
       // FASE 2/4 — PROMPT (persis template, anti duplikat) — Generate DITAHAN
-      statusMage("🤖 (2/4): memasukkan prompt…", false);
+      statusMage("🤖 (2/4): klik lagi kolom prompt → memasukkan prompt…", false);
+      // "klik LAGI kolom untuk memasukan prompt dan baru kemudian prompt
+      // dimasukan" (deskripsi pengguna) — klik nyata CDP pada kotak prompt
+      try {
+        if (!wc.debugger.isAttached()) wc.debugger.attach("1.3");
+        const kp = JSON.parse(await wc.executeJavaScript(skripKotakKomposer, false));
+        if (kp && typeof kp.x === "number") {
+          await wc.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x: kp.x, y: kp.y, button: "left", clickCount: 1 });
+          await wc.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x: kp.x, y: kp.y, button: "left", clickCount: 1 });
+          await tidur(400);
+        }
+      } catch {}
       const rT = await wc.executeJavaScript(skripTeksMage(JSON.stringify(o.prompt || ""), JSON.stringify(false)), false);
       statusMage(rT && rT.prompt ? "✓ Prompt terkirim otomatis ke komposer (Generate ditahan — model belum dipilih)" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!(rT && rT.prompt));
       if (Array.isArray(rT && rT.catatan) && rT.catatan.length) statusMage("catatan: " + rT.catatan.join("; "), false);
