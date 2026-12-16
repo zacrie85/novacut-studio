@@ -208,4 +208,16 @@ harus(mc.includes("const skripMenuUnggah"), "item menu 'Upload from computer' di
 harus(mc.includes("anak kandung komposer"), "alasan gerbang tertulis: img di luar komposer tidak dihitung");
 harus(mc.includes("paste natif+Ctrl+V terkirim"), "cara0 menjelaskan dua jalur paste + status detektor");
 
+console.log("(O) v1.2.10 — dari screenshot pengguna (Mage BERHASIL generate poster BENAR, tapi app jatuh ke 'Frame klasik (AI gagal)'): Generate diklik NYATA via CDP + VERIFIKASI SUBMIT (komposer kosong / tombol hilang / hasil baru — bukan teks tombol) + konfirmasi popup Gems di dialog + o.selesai HANYA bila terverifikasi (retry otomatis tanpa kirim ulang gambar) + panen KECUALIKAN img komposer:");
+harus(mc.includes("const skripKotakGenerate"), "koordinat tombol Generate utk klik NYATA CDP (+status disabled)");
+harus(mc.includes("klik NYATA + verifikasi submit"), "fase 4: klik NYATA Generate (terpercaya — seperti jari pengguna)");
+harus(mc.includes("komposer kosong — prompt terkirim"), "verifikasi submit: prompt KOSONG = bukti terkirim (bukan teks tombol yang berubah)");
+harus(mc.includes("hasilLuar() > dasarHasil"), "verifikasi submit alternatif: gambar hasil BARU muncul di luar komposer");
+harus(mc.includes("aria-disabled"), "tombol disabled (unggahan/preview belum siap) terdeteksi & dilaporkan");
+harus(mc.includes('[role="dialog"],[role="alertdialog"]') && mc.includes("res.konfirmasi = true"), "popup/modal konfirmasi (Gems) diklik otomatis — HANYA tombol di dalam dialog (bukan nav halaman)");
+harus(mc.includes('if (rG && rG.generate) o.selesai.add("otomasi")'), "otomasi HANYA ditandai selesai bila Generate TERVERIFIKASI — poll mencoba ulang otomatis");
+harus(mc.includes("const skripSudahAdaGambar") && mc.includes("SUDAH ada di komposer"), "percobaan lanjutan: thumbnail sudah ada → gambar TIDAK dikirim ulang (anti duplikat)");
+harus(mc.includes("(!kot || !kot.contains(img))"), "panen: img DI DALAM komposer (thumbnail referensi) dikecualikan — tak dipanen sbg hasil");
+harus(mc.includes("Generate BELUM terverifikasi"), "feed jujur saat Generate gagal + info retry otomatis");
+
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);
