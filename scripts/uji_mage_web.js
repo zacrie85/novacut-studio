@@ -35,7 +35,7 @@ harus(mc.includes("const kandidat = () =>"), "v1.1.9: skor kandidat komposer (vi
 harus(mc.includes('!e.closest("a,article")'), "v1.1.9: kartu CONTOH (dalam <a>/<article>) tidak dianggap komposer");
 harus(mc.includes('document.execCommand("insertText"'), "v1.1.9: isi prompt contenteditable via execCommand insertText");
 harus(mc.includes('new ClipboardEvent("paste"') && mc.includes('new DragEvent("drop"'), "v1.1.9: gambar referensi bisa PASTE/DROP langsung ke komposer gaya chat");
-harus(mc.includes('res.caraGambar = "paste-komposer"'), "v1.1.9: jalur paste-komposer tercatat");
+harus(mc.includes('cara = "paste-komposer"'), "v1.1.9: jalur paste-komposer tercatat");
 harus(mc.includes("unggahSemua"), "v1.1.9: SEMUA input[type=file] dicoba termasuk TERSEMBUNYI (v1.1.8 hanya yang tampil — itu sebabnya gagal)");
 harus(mc.includes("Komposer mage.space belum ketemu"), "v1.1.9: GERBANG otomasi — komposer belum siap → status tunggu, tidak ditandai selesai");
 harus(mc.includes("kirimDalam") && mc.includes("window.innerHeight * 0.45"), "v1.1.9: tombol kirim dicari di dalam kontainer komposer lalu paruh bawah layar");
@@ -53,7 +53,7 @@ harus(yml.includes("node_modules/z-ai-web-dev-sdk/**/*"), "AKAR 4: z-ai-web-dev-
 harus(mc.includes("will-download") && mc.includes("HASIL-download-"), "unduhan browser Mage diarahkan ke folder (HASIL-download-*)");
 harus(mc.includes('fs.writeFileSync(path.join(dir, "REFERENSI-frame.png")'), "frame referensi ditulis ke folder (REFERENSI-frame.png)");
 harus(mc.includes("clipboard.writeText(promptFinal"), "prompt final tersalin ke clipboard (fallback manual)");
-harus(mc.includes("skripOtomasiMage"), "skrip otomasi mage.space ada (unggah → prompt → Generate)");
+harus(mc.includes("skripTeksMage") && mc.includes("skripModelMage"), "skrip otomasi mage.space ada (3 fase: model → gambar → prompt → Generate)");
 harus(mc.includes("snapshotImgLamaMage"), "snapshot dini img lama (anti poster tertukar — ala Mivo v1.0.64)");
 harus(mc.includes("tutupMageWebOtomatis"), "browser Mage ditutup otomatis setelah hasil masuk");
 harus(mc.includes('send?.("mage:web-status"'), "status otomasi di-push ke renderer (mage:web-status)");
@@ -108,26 +108,27 @@ harus(rel.includes('"uji_mage_web"'), "uji_mage_web terdaftar di SUITES release.
 console.log("(F) v1.2.1 — model GPT Image 2.5 flare + prompt disamakan Mivo (laporan pengguna: model terpakai Mango 4 & prompt belum sama):");
 harus(mc.includes("const ekorFoto = /real photograph/i.test(mp)"), "pengaman ekor fotoreal TIDAK digandakan (handler Mivo & Mage)");
 harus((mc.match(/const ekorFoto/g) || []).length === 1, "pengaman ekor kini HANYA di handler Mivo (Mage TANPA tambahan apa pun — v1.2.4)");
-harus(mc.includes("const pilihModel = async () =>"), "langkah pilih model di skrip otomasi Mage");
+harus(mc.includes("const pilihModel = async (catatan)"), "langkah pilih model di skrip otomasi Mage");
 harus(mc.includes("gpt\\\\s*image\\\\s*2\\\\.5\\\\s*flare/i.test(nama(e)) && !/2\\\\.6/i.test(nama(e))"), "target model PERSIS frasa 'GPT Image 2.5 Flare' + TOLAK elemen bertuliskan 2.6 (anti salah klik 2.6 Flare 38 Gems)");
-harus(mc.includes("await pilihModel();"), "pilih model dijalankan sebelum unggah/Generate");
+const jk = mc.slice(mc.indexOf("const jalankanOtomasiMage"), mc.indexOf("const bukaMageWeb"));
+harus(jk.indexOf("skripModelMage(") > -1 && jk.indexOf("skripModelMage(") < jk.indexOf("skripGambarMage(") && jk.indexOf("skripGambarMage(") < jk.indexOf("skripTeksMage("), "pilih model dijalankan sebelum gambar, gambar sebelum prompt (URUTAN 3 fase permintaan pengguna)");
 harus(mc.includes("Model Mage dipilih otomatis"), "status lapor model terpilih tampil di feed");
 harus(cov.includes("const ekorFotoreal = \" The result must look like a REAL PHOTOGRAPH (photorealistic)"), "ekor fotoreal didefinisikan di covers.ts");
 harus((cov.match(/promptPosterBridges/g) || []).length === 2, "template Mivo (promptPosterBridges) kini KHUSUS Mivo — Mage punya prompt sendiri");
 harus(cov.includes("ai?.mageWebStart?.(frameUrl, promptMageKhusus, size)"), "jembatan Mage memakai PROMPT KHUSUS MAGE (v1.2.3)");
 
 console.log("(G) v1.2.2 — klik tak lagi terlalu cepat: alur manual pengguna (screenshot: kotak pencarian 'gpt' + daftar model; laporan: 'belum mengklik kolom pencarian dan tidak memasukan kata kunci GPT'):");
-harus(mc.includes("v1.2.2: PILIH MODEL ALUR MANUAL PENGGUNA"), "header v1.2.2 di skrip otomasi");
+harus(mc.includes("PILIH MODEL alur manual pengguna"), "header v1.2.2 di skrip otomasi");
 harus(mc.includes("const kotakCari = () =>"), "KOTAK PENCARIAN model dicari di daftar (input visible)");
 harus(mc.includes('set.call(kotak, "gpt")'), "kata kunci 'gpt' DIKETIK ke kotak pencarian (alur manual pengguna)");
 harus(mc.includes("for (let i = 0; i < 8 && !target; i++) { await sleep(700); target = opsiGPT(); }"), "hasil pencarian di-POLL (8×700ms) — bukan sleep tetap yang terlalu cepat");
-harus(mc.includes("for (let coba = 0; coba < 3 && !res.model; coba++)"), "pemilihan model DIULANG sampai 3× bila belum berhasil");
+harus(mc.includes("coba < 3 && !model"), "pemilihan model DIULANG sampai 3× bila belum berhasil");
 harus(mc.includes("klik terkirim tapi pemicu masih"), "VERIFIKASI baca balik tombol model setelah klik opsi");
 harus(mc.includes("tetap bawaan setelah 3 coba"), "pesan akhir jelas bila 3 coba gagal (poster tetap dibuat, pilih manual)");
 harus(!mc.includes("target.scrollIntoView"), "TANPA scrollIntoView pada opsi model — daftar virtualized bisa daur ulang node saat scroll");
 
 console.log("(H) v1.2.3 — anti salah klik 2.6 + prompt khusus Mage anti-kartun (laporan pengguna: 'kamu malah memilih GPT Image 2.6 Flare bukan 2.5 Flare' & 'kenapa hasilnya menjadi cartoon'):");
-harus(mc.includes("v1.2.3 ANTI SALAH KLIK 2.6"), "header v1.2.3 di skrip otomasi");
+harus(mc.includes('tolak elemen bertuliskan "2.6" + tanpa scrollIntoView'), "header v1.2.3 di skrip otomasi");
 harus(mc.includes("/gpt\\\\s*image\\\\s*2\\\\.5\\\\s*flare/i.test(nama(cek))"), "verifikasi baca balik pakai FRASA UTUH 'GPT Image 2.5 Flare' (2.6 Flare otomatis gagal → diulang)");
 harus(cov.includes("const judulBersih = opts?.judul"), "judul dibersihkan sekali, dipakai dua template");
 harus(cov.includes("untuk tulisan judulnya buat kombinasi huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh"), "PROMPT KHUSUS MAGE persis permintaan pengguna (frasa baru 'untuk tulisan judulnya buat kombinasi…')");
@@ -145,5 +146,19 @@ harus(mc.includes('document.execCommand("selectAll"') && mc.includes('document.e
 harus(mc.includes("cacah === 1"), "VERIFIKASI duplikat: potongan awal prompt harus muncul TEPAT 1× di komposer");
 harus(cov.includes("const promptMageKhusus = judulBersih") && !cov.includes("ekorFotorealMage"), "promptMageKhusus = template MURNI (judul + '…cinematik bokeh' — TAMBAHAN: nol karakter)");
 harus(cov.includes("dengan huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh${ekorFotoreal}"), "template Mivo TIDAK tersentuh (tetap dgn ekor fotoreal)");
+
+console.log("(J) v1.2.5 — URUTAN permintaan pengguna (model → jeda 1 dtk → gambar → jeda 1 dtk → prompt → Generate) + UNGGAH VIA MESIN CHROME (CDP) + VERIFIKASI thumbnail (video: 'tidak ada gambar referensi yang masuk'):");
+harus(mc.includes("const dasarMage = "), "helpers otomasi dibagi bersama 3 fase (dasarMage)");
+harus(mc.includes("DOM.setFileInputFiles"), "unggah via MESIN CHROME (CDP) — file ASLI, event change terpercaya (cara resmi Puppeteer)");
+harus(mc.includes('dbg.attach("1.3")'), "debugger CDP dipasang (protokol 1.3) & dipakai ulang tiap giliran");
+harus(mc.includes("const skripSnapImg"), "snapshot src <img> SEBELUM unggah (dasar verifikasi diff)");
+harus(mc.includes("terverifikasi"), "VERIFIKASI thumbnail <img> BARU yang muncul setelah unggah (bukan sekadar percobaan terkirim)");
+harus(mc.includes("const tombolPlus"), "tombol '+' komposer juga dicoba (selain tombol Reference)");
+harus(mc.includes("mageWebFileRef = pathRef"), "lokasi REFERENSI-frame.png disimpan utk CDP");
+harus(mc.includes("executeJavaScript(skripModelMage(), false)") && mc.includes('executeJavaScript(skripTeksMage(JSON.stringify(o.prompt || "")), false)'), "semua fase TANPA userGesture — klik sintetis tak pernah membuka dialog file native");
+harus((jk.match(/await tidur\(1000\)/g) || []).length === 2, "JEDA 1 DTK antar fase, persis permintaan pengguna (model→gambar→prompt)");
+harus(mc.includes("(1/4): pilih model") && mc.includes("(2/4): memasukkan gambar referensi") && mc.includes("(3/4): memasukkan prompt"), "status feed menyebut fase 1/4 → 2/4 → 3/4");
+harus(mc.includes("Gambar referensi masuk & TERVERIFIKASI"), "feed lapor gambar TERVERIFIKASI (bukan sekadar 'masuk')");
+harus(mc.includes("(generate|dream|create|send|run|submit|buat)"), "tombol 'Buat' (UI Indonesia) juga dicocokkan utk Generate");
 
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);
