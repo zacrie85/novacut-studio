@@ -111,7 +111,7 @@ harus((mc.match(/const ekorFoto/g) || []).length === 1, "pengaman ekor kini HANY
 harus(mc.includes("const pilihModel = async (catatan)"), "langkah pilih model di skrip otomasi Mage");
 harus(mc.includes("gpt\\\\s*image\\\\s*2\\\\.5\\\\s*flare/i.test(nama(e)) && !/2\\\\.6/i.test(nama(e))"), "target model PERSIS frasa 'GPT Image 2.5 Flare' + TOLAK elemen bertuliskan 2.6 (anti salah klik 2.6 Flare 38 Gems)");
 const jk = mc.slice(mc.indexOf("const jalankanOtomasiMage"), mc.indexOf("const bukaMageWeb"));
-harus(jk.indexOf("skripModelMage(") > -1 && jk.indexOf("skripModelMage(") < jk.indexOf("skripGambarMage(") && jk.indexOf("skripGambarMage(") < jk.indexOf("skripTeksMage("), "pilih model dijalankan sebelum gambar, gambar sebelum prompt (URUTAN 3 fase permintaan pengguna)");
+harus(jk.indexOf("skripGambarMage(") > -1 && jk.indexOf("skripGambarMage(") < jk.indexOf("skripTeksMage(") && jk.indexOf("skripTeksMage(") < jk.indexOf("skripModelMage(") && jk.indexOf("skripModelMage(") < jk.indexOf("skripGenerateMage"), "urutan BARU permintaan pengguna: gambar dulu → prompt → model TERAKHIR → Generate");
 harus(mc.includes("Model Mage dipilih otomatis"), "status lapor model terpilih tampil di feed");
 harus(cov.includes("const ekorFotoreal = \" The result must look like a REAL PHOTOGRAPH (photorealistic)"), "ekor fotoreal didefinisikan di covers.ts");
 harus((cov.match(/promptPosterBridges/g) || []).length === 2, "template Mivo (promptPosterBridges) kini KHUSUS Mivo — Mage punya prompt sendiri");
@@ -141,7 +141,7 @@ console.log("(I) v1.2.4 — prompt Mage MURNI tanpa tambahan + anti prompt terga
 harus(mc.includes("const promptFinal = mp;"), "handler Mage: promptFinal = mp SAJA — tanpa aturanTanpaTeks, tanpa ekor fotoreal");
 harus(mc.includes("v1.2.4: PENJAGA JALAN"), "penjaga anti-otomasi-ganda terpasang");
 harus(mc.includes("if (o.jalan) return;") && mc.includes("o.jalan = true;"), "skrip otomasi hanya boleh berjalan SATU pada satu waktu (flag jalan)");
-harus((mc.match(/o\.jalan = false/g) || []).length === 2, "flag jalan turun di JALUR SUKSES & JALUR GAGAL (tidak pernah macet)");
+harus((mc.match(/o\.jalan = false/g) || []).length === 4, "flag jalan turun di SEMUA jalur keluar (komposer kosong, gerbang gambar 2 jalur, sukses — + jalur catch via mageWebOtomasi) — tidak pernah macet");
 harus(mc.includes('document.execCommand("selectAll"') && mc.includes('document.execCommand("delete"'), "isiPrompt: HAPUS DULU isi lama sebelum memasukkan teks (anti sisipan tengah)");
 harus(mc.includes("cacah === 1"), "VERIFIKASI duplikat: potongan awal prompt harus muncul TEPAT 1× di komposer");
 harus(cov.includes("const promptMageKhusus = judulBersih") && !cov.includes("ekorFotorealMage"), "promptMageKhusus = template MURNI (judul + '…cinematik bokeh' — TAMBAHAN: nol karakter)");
@@ -155,9 +155,9 @@ harus(mc.includes("const skripSnapImg"), "snapshot src <img> SEBELUM unggah (das
 harus(mc.includes("terverifikasi"), "VERIFIKASI thumbnail <img> BARU yang muncul setelah unggah (bukan sekadar percobaan terkirim)");
 harus(mc.includes("const tombolPlus"), "tombol '+' komposer juga dicoba (selain tombol Reference)");
 harus(mc.includes("mageWebFileRef = pathRef"), "lokasi REFERENSI-frame.png disimpan utk CDP");
-harus(mc.includes("executeJavaScript(skripModelMage(), false)") && mc.includes('executeJavaScript(skripTeksMage(JSON.stringify(o.prompt || "")), false)'), "semua fase TANPA userGesture — klik sintetis tak pernah membuka dialog file native");
-harus((jk.match(/await tidur\(1000\)/g) || []).length === 2, "JEDA 1 DTK antar fase, persis permintaan pengguna (model→gambar→prompt)");
-harus(mc.includes("(1/4): pilih model") && mc.includes("(2/4): memasukkan gambar referensi") && mc.includes("(3/4): memasukkan prompt"), "status feed menyebut fase 1/4 → 2/4 → 3/4");
+harus(mc.includes("executeJavaScript(skripModelMage(), false)") && mc.includes('executeJavaScript(skripTeksMage(JSON.stringify(o.prompt || ""), JSON.stringify(false))'), "semua fase TANPA userGesture — klik sintetis tak pernah membuka dialog file native");
+harus((jk.match(/await tidur\(1000\)/g) || []).length === 3, "JEDA 1 DTK antar fase (gambar→prompt→model→generate), persis permintaan pengguna");
+harus(mc.includes("(1/4): memasukkan gambar referensi") && mc.includes("(2/4): memasukkan prompt") && mc.includes("(3/4): memilih model") && mc.includes("(4/4): klik tombol Generate"), "status feed menyebut urutan BARU 1/4 gambar → 2/4 prompt → 3/4 model → 4/4 generate");
 harus(mc.includes("Gambar referensi masuk & TERVERIFIKASI"), "feed lapor gambar TERVERIFIKASI (bukan sekadar 'masuk')");
 harus(mc.includes("(generate|dream|create|send|run|submit|buat)"), "tombol 'Buat' (UI Indonesia) juga dicocokkan utk Generate");
 
@@ -171,5 +171,18 @@ harus(mc.includes('type: "mousePressed"') && mc.includes('type: "mouseReleased"'
 harus(mc.includes("Page.setInterceptFileChooserDialog\", { enabled: false }"), "intersep DIMATIKAN setelah fase unggah — klik '+' manual pengguna tetap normal");
 harus(mc.includes("klik tombol + secara NYATA"), "feed status menjelaskan klik nyata tombol + (jalur pilihan pengguna)");
 harus(mc.includes("cdp.ok ? cdp.cara"), "cara unggah dilaporkan dari hasil CDP nyata (bukan anggapan)");
+
+console.log("(L) v1.2.7 — URUTAN BARU pengguna: gambar DULU → GERBANG (gambar tak masuk = prompt TIDAK jalan) → prompt → model TERAKHIR + jalur CLIPBOARD (Ctrl+C → Ctrl+V nyata via CDP):");
+harus(mc.includes("clipboard.writeImage") && mc.includes("nativeImage.createFromPath"), "frame referensi disalin ke clipboard OS (setara Ctrl+C pengguna)");
+harus((mc.match(/Input\.dispatchKeyEvent/g) || []).length >= 4, "Ctrl+V NYATA via CDP Input.dispatchKeyEvent (keyDown Ctrl + keyDown V + keyUp V + keyUp Ctrl) — input terpercaya, paste native browser");
+harus(mc.includes("windowsVirtualKeyCode: 86") && mc.includes("windowsVirtualKeyCode: 17"), "kode tombol V + Ctrl benar (86/17)");
+harus(mc.includes("const skripFokusKomposer"), "komposer difokus sebelum Ctrl+V (paste menempel pada elemen aktif)");
+harus(mc.includes("clipboard (Ctrl+C) + Ctrl+V nyata — TERVERIFIKASI"), "jalur Ctrl+V diverifikasi langsung (diff snapshot) sebelum lanjut lapis lain");
+harus(mc.indexOf("(1/4): memasukkan gambar referensi") < mc.indexOf("(2/4): memasukkan prompt") && mc.indexOf("(2/4): memasukkan prompt") < mc.indexOf("(3/4): memilih model") && mc.indexOf("(3/4): memilih model") < mc.indexOf("(4/4): klik tombol Generate"), "urutan kode: gambar → prompt → model → Generate (model TERAKHIR)");
+harus(mc.includes("prompt TIDAK dikirim sebelum gambar masuk") && mc.includes("o.gambarCoba"), "GERBANG: gambar belum masuk → prompt TIDAK jalan (percobaan dihitung, maksimal 3)");
+harus(mc.includes("otomasi berhenti total") && mc.includes("prompt & model DILEWATI"), "3 percobaan gagal → otomasi berhenti total + instruksi manual lengkap");
+harus(mc.includes("JSON.stringify(false)), false)"), "fase prompt TIDAK mengklik Generate (ditahan sampai model dipilih)");
+harus(mc.includes("const skripGenerateMage") && mc.includes("executeJavaScript(skripGenerateMage, false)"), "Generate TERPISAH — baru diklik SETELAH gambar+prompt+model lengkap");
+harus(mc.includes("const skripKomposerMage") && mc.includes("executeJavaScript(skripKomposerMage, false)"), "gerbang komposer ringan tanpa efek samping sebelum fase gambar");
 
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);

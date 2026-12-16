@@ -1,7 +1,7 @@
 // NOVACUT Studio - Electron main process
 // Menyajikan build statis (folder out/) lewat HTTP lokal lalu membukanya di window.
 
-const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, shell, clipboard } = require("electron");
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, shell, clipboard, nativeImage } = require("electron");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -1756,7 +1756,7 @@ function registerFSIpc() {
       if (!model) catatan.push("model: tetap bawaan setelah 3 coba — pilih GPT Image 2.5 Flare manual di mage.space (poster tetap dibuat)");
       return model;
     };`;
-  // FASE 1/4 — pilih model (komposer dicek utk gerbang retry poll)
+  // FASE 3/4 — pilih model GPT Image 2.5 Flare (DIPILIH TERAKHIR v1.2.7)
   const skripModelMage = () => `(async () => {
     ${dasarMage}
     const res = { komposer: false, model: "", catatan: [] };
@@ -1803,9 +1803,10 @@ function registerFSIpc() {
     return { terverifikasi: baru.length > 0, baru: baru.length };
   })()`;
   // FASE 3+4/4 — prompt (persis template v1.2.4, anti duplikat) + Generate + panen
-  const skripTeksMage = (promptJson) => `(async () => {
+  const skripTeksMage = (promptJson, klikGen) => `(async () => {
     ${dasarMage}
     const res = { komposer: false, prompt: false, generate: false, catatan: [] };
+    const klikGenAktif = ${klikGen} !== false;
     try {
       const val = ${promptJson};
       for (let i = 0; i < 3 && !res.prompt; i++) {
@@ -1819,22 +1820,24 @@ function registerFSIpc() {
     } catch (e) { res.catatan.push("prompt: " + e.message); }
     if (!res.komposer) { res.catatan.push("komposer tidak ketemu (login dulu / halaman belum siap)"); return res; }
     await sleep(800);
-    try {
-      const ks = kandidat();
-      const tb = ks[0] ? kirimDalam(ks[0])[0] || null : null;
-      if (tb) {
-        try { tb.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
-        await sleep(700);
-        const id0 = (tb.textContent || "").trim() + "|" + (tb.getAttribute("aria-label") || "");
-        for (let i = 0; i < 3 && !res.generate; i++) {
-          klikNyata(tb);
-          await sleep(1500);
-          const el2 = kirimDalam(ks[0])[0];
-          const id2 = el2 ? (el2.textContent || "").trim() + "|" + (el2.getAttribute("aria-label") || "") : "";
-          if (!el2 || el2.disabled || id2 !== id0) res.generate = true;
-        }
-      } else res.catatan.push("tombol kirim/generate tidak ketemu — klik manual (prompt di clipboard)");
-    } catch (e) { res.catatan.push("generate: " + e.message); }
+    if (klikGenAktif) {
+      try {
+        const ks = kandidat();
+        const tb = ks[0] ? kirimDalam(ks[0])[0] || null : null;
+        if (tb) {
+          try { tb.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
+          await sleep(700);
+          const id0 = (tb.textContent || "").trim() + "|" + (tb.getAttribute("aria-label") || "");
+          for (let i = 0; i < 3 && !res.generate; i++) {
+            klikNyata(tb);
+            await sleep(1500);
+            const el2 = kirimDalam(ks[0])[0];
+            const id2 = el2 ? (el2.textContent || "").trim() + "|" + (el2.getAttribute("aria-label") || "") : "";
+            if (!el2 || el2.disabled || id2 !== id0) res.generate = true;
+          }
+        } else res.catatan.push("tombol kirim/generate tidak ketemu — klik manual (prompt di clipboard)");
+      } catch (e) { res.catatan.push("generate: " + e.message); }
+    }
     try { window.__ncPanenT = Date.now(); } catch (e) {}
     return res;
   })()`;
@@ -1856,7 +1859,7 @@ function registerFSIpc() {
   //     Puppeteer untuk file chooser. Intersep hanya menyala selama fase
   //     unggah lalu dimatikan (klik "+" manual pengguna tetap normal).
   const sleepMain = (ms) => new Promise((r) => setTimeout(r, ms));
-  const unggahCdpMage = async (wc, filePath) => {
+  const unggahCdpMage = async (wc, filePath, snap0) => {
     const gagal = (alasan) => ({ ok: false, cara: "", alasan });
     let dbg = null;
     try {
@@ -1865,6 +1868,30 @@ function registerFSIpc() {
       if (!dbg.isAttached()) dbg.attach("1.3");
       await dbg.sendCommand("Page.enable");
       await dbg.sendCommand("Page.setInterceptFileChooserDialog", { enabled: true });
+      // LAPIS 0 — CLIPBOARD + CTRL+V NYATA (jalur pilihan pengguna v1.2.7):
+      // frame video disalin ke clipboard OS (setara Ctrl+C) lalu Ctrl+V ASLI
+      // dikirim via CDP Input.dispatchKeyEvent (input terpercaya level mesin
+      // Chrome) → perintah paste native browser berjalan dgn data gambar
+      // clipboard → Mage melampirkan thumbnail. Diverifikasi SEKARANG (diff
+      // snapshot); bila thumbnail belum muncul, lanjut ke lapis 1/2.
+      let cara0 = "";
+      try {
+        const img = nativeImage.createFromPath(filePath);
+        if (img.isEmpty()) throw new Error("file referensi tidak bisa dibaca jadi gambar");
+        clipboard.writeImage(img);
+        try { await wc.executeJavaScript(skripFokusKomposer, false); } catch {}
+        try { wc.focus(); } catch {}
+        await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 2, windowsVirtualKeyCode: 17, code: "ControlLeft", nativeVirtualKeyCode: 17 });
+        await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", modifiers: 2, windowsVirtualKeyCode: 86, code: "KeyV", nativeVirtualKeyCode: 86 });
+        await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 2, windowsVirtualKeyCode: 86, code: "KeyV", nativeVirtualKeyCode: 86 });
+        await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", modifiers: 2, windowsVirtualKeyCode: 17, code: "ControlLeft", nativeVirtualKeyCode: 17 });
+        await sleepMain(1800);
+        try {
+          const rc0 = await wc.executeJavaScript(skripCekGambar(JSON.stringify(snap0 || "")), false);
+          if (rc0 && rc0.terverifikasi) return { ok: true, cara: "clipboard (Ctrl+C) + Ctrl+V nyata — TERVERIFIKASI" };
+          cara0 = "Ctrl+V nyata terkirim tapi thumbnail belum terlihat";
+        } catch (e0) { cara0 = "cek Ctrl+V: " + String((e0 && e0.message) || e0).slice(0, 60); }
+      } catch (e0) { cara0 = "clipboard/Ctrl+V: " + String((e0 && e0.message) || e0).slice(0, 60); }
       // LAPIS 1 — input[type=file] yang sudah ada di DOM
       try {
         const doc = await dbg.sendCommand("DOM.getDocument", { depth: 1 });
@@ -1898,7 +1925,7 @@ function registerFSIpc() {
           }
         } catch {} finally { try { dbg.removeListener("message", dengar); } catch {} }
       }
-      return gagal("tidak ada input file & klik nyata pada " + kandidatKlik.length + " tombol tidak memunculkan dialog");
+      return gagal((cara0 ? cara0 + "; " : "") + "tidak ada input file & klik nyata pada " + kandidatKlik.length + " tombol tidak memunculkan dialog");
     } catch (e) {
       return gagal(String((e && e.message) || e).slice(0, 80));
     } finally {
@@ -1920,6 +1947,42 @@ function registerFSIpc() {
     const ikon = [...document.querySelectorAll('button,[role="button"]')].filter((e) => tampil(e) && /(upload|attach|unggah|image|gambar|media)/i.test(e.getAttribute("aria-label") || "") && e.getBoundingClientRect().width < 70 && e.getBoundingClientRect().y > window.innerHeight * 0.4 && (e.textContent || "").trim() !== "+")[0];
     if (ikon) kel.push({ ...pusat(ikon), label: "ikon " + (ikon.getAttribute("aria-label") || "").slice(0, 14) });
     return JSON.stringify(kel);
+  })()`;
+  // v1.2.7: FOKUS komposer sebelum Ctrl+V nyata (paste menempel pada elemen
+  // aktif) — fokus via JS, bukan klik, agar tak membuka dialog apa pun.
+  const skripFokusKomposer = `(async () => {
+    ${dasarMage}
+    try { const ks = kandidat(); if (ks[0]) { ks[0].focus(); return "fokus"; } } catch {}
+    return "tanpa-komposer";
+  })()`;
+  // v1.2.7: cek komposer ringan TANPA efek samping — gerbang fase pertama
+  const skripKomposerMage = `(async () => {
+    ${dasarMage}
+    return { komposer: kandidat().length > 0 };
+  })()`;
+  // v1.2.7: Generate TERPISAH — urutan baru gambar → prompt → model → Generate
+  // (Generate TIDAK boleh menyala sebelum model GPT Image 2.5 Flare terpilih).
+  const skripGenerateMage = `(async () => {
+    ${dasarMage}
+    const res = { generate: false, catatan: [] };
+    try {
+      const ks = kandidat();
+      const tb = ks[0] ? kirimDalam(ks[0])[0] || null : null;
+      if (tb) {
+        try { tb.scrollIntoView({ behavior: "smooth", block: "center" }); } catch {}
+        await sleep(700);
+        const id0 = (tb.textContent || "").trim() + "|" + (tb.getAttribute("aria-label") || "");
+        for (let i = 0; i < 3 && !res.generate; i++) {
+          klikNyata(tb);
+          await sleep(1500);
+          const el2 = kirimDalam(ks[0])[0];
+          const id2 = el2 ? (el2.textContent || "").trim() + "|" + (el2.getAttribute("aria-label") || "") : "";
+          if (!el2 || el2.disabled || id2 !== id0) res.generate = true;
+        }
+      } else res.catatan.push("tombol kirim/generate tidak ketemu — klik manual");
+    } catch (e) { res.catatan.push("generate: " + e.message); }
+    try { window.__ncPanenT = Date.now(); } catch (e) {}
+    return res;
   })()`;
   const jalankanOtomasiMage = async () => {
     if (!mageWebWin || mageWebWin.isDestroyed() || !mageWebOtomasi) return;
@@ -1943,25 +2006,21 @@ function registerFSIpc() {
       } catch {}
       const wc = mageWebWin.webContents;
       const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
-      // FASE 1/4 — PILIH MODEL (permintaan pengguna: model dulu) — TANPA
-      // userGesture → klik sintetis tak pernah membuka dialog file native
-      statusMage("🤖 Otomasi Mage (1/4): pilih model GPT Image 2.5 Flare…", true);
-      const rA = await wc.executeJavaScript(skripModelMage(), false);
-      if (!rA || !rA.komposer) {
+      // v1.2.7 — URUTAN BARU (permintaan pengguna): GAMBAR dulu → GERBANG
+      // (bila gambar tidak masuk, prompt TIDAK jalan) → PROMPT → MODEL GPT
+      // Image 2.5 Flare TERAKHIR → Generate. Urutan lama (model dulu) diganti.
+      // FASE 1/4 — GAMBAR REFERENSI: clipboard Ctrl+C → Ctrl+V NYATA → klik
+      // nyata "+" + intersep dialog → fallback in-page → VERIFIKASI thumbnail
+      const rK = await wc.executeJavaScript(skripKomposerMage, false).catch(() => null);
+      if (!rK || !rK.komposer) {
         statusMage("⏳ Komposer mage.space belum ketemu — login dulu bila diminta (login tersimpan, cukup sekali) — otomasi mencoba ulang otomatis…", false);
         o.jalan = false;
         return;
       }
-      if (rA.model) statusMage("✓ Model Mage dipilih otomatis: " + rA.model, false);
-      if (Array.isArray(rA.catatan) && rA.catatan.length) statusMage("catatan model: " + rA.catatan.join("; "), false);
-      await tidur(1000); // JEDA 1 DTK (permintaan pengguna)
-      // FASE 2/4 — GAMBAR REFERENSI: snapshot img → CDP 2 lapis (input langsung
-      // ATAU klik NYATA "+" + intersep dialog pilih file) → fallback in-page →
-      // VERIFIKASI thumbnail <img> baru
-      statusMage("🤖 (2/4): memasukkan gambar referensi (frame adegan video) — klik tombol + secara NYATA via mesin Chrome…", false);
+      statusMage("🤖 (1/4): memasukkan gambar referensi (frame adegan video) — clipboard Ctrl+C → Ctrl+V nyata + klik tombol + secara NYATA via mesin Chrome…", true);
       let snap0 = "";
       try { snap0 = await wc.executeJavaScript(skripSnapImg, false); } catch {}
-      const cdp = mageWebFileRef && fs.existsSync(mageWebFileRef) ? await unggahCdpMage(wc, mageWebFileRef) : { ok: false, cara: "", alasan: "file referensi belum tersedia" };
+      const cdp = mageWebFileRef && fs.existsSync(mageWebFileRef) ? await unggahCdpMage(wc, mageWebFileRef, snap0) : { ok: false, cara: "", alasan: "file referensi belum tersedia" };
       if (cdp.ok) statusMage("✓ Frame referensi disetel mesin Chrome — " + cdp.cara, false);
       const rU = await wc.executeJavaScript(skripGambarMage(JSON.stringify(o.imageB64 || ""), JSON.stringify(snap0 || "")), false);
       let gambar = !!(rU && rU.terverifikasi);
@@ -1969,17 +2028,42 @@ function registerFSIpc() {
       if (!gambar && (cdp.ok || (rU && rU.cara))) {
         try { const rc = await wc.executeJavaScript(skripCekGambar(JSON.stringify(snap0 || "")), false); if (rc && rc.terverifikasi) { gambar = true; cara = cdp.ok ? cdp.cara : (rU && rU.cara) || ""; } } catch {}
       }
-      statusMage(gambar ? `✓ Gambar referensi masuk & TERVERIFIKASI (thumbnail terlihat) — ${cara}` : `⚠ Gambar referensi belum terverifikasi (${(cdp && cdp.alasan) || "percobaan belum memunculkan thumbnail"}) — bila hasil keluar tanpa adegan video: klik tombol + di mage.space → pilih REFERENSI-frame.png di folder NOVACUT-Mage`, gambar);
       if (Array.isArray(rU && rU.catatan) && rU.catatan.length) statusMage("catatan gambar: " + rU.catatan.join("; "), false);
+      // GERBANG (permintaan pengguna): gambar belum masuk → JANGAN kirim prompt
+      if (!gambar) {
+        o.gambarCoba = (o.gambarCoba || 0) + 1;
+        if (o.gambarCoba < 3) {
+          statusMage(`⚠ Gambar referensi BELUM masuk (percobaan ${o.gambarCoba}/3) — otomasi BERHENTI DI SINI: prompt TIDAK dikirim sebelum gambar masuk (permintaan pengguna) — mencoba ulang otomatis… (${(cdp && cdp.alasan) || "thumbnail belum terlihat"})`, false);
+          o.jalan = false;
+          return;
+        }
+        statusMage("⚠✗ Gambar referensi belum masuk setelah 3 percobaan — otomasi berhenti total: prompt & model DILEWATI (aturan: tanpa gambar referensi, poster tidak sesuai adegan video). MASUKKAN MANUAL: klik tombol + di mage.space → pilih REFERENSI-frame.png di folder NOVACUT-Mage (atau Ctrl+V — gambar sudah di clipboard), lalu ketik prompt → pilih GPT Image 2.5 Flare → Generate. Hasil tetap dipanen otomatis.", false);
+        o.selesai.add("otomasi");
+        o.jalan = false;
+        return;
+      }
+      o.gambarCoba = 0;
+      statusMage(`✓ Gambar referensi masuk & TERVERIFIKASI (thumbnail terlihat) — ${cara}`, true);
       await tidur(1000); // JEDA 1 DTK (permintaan pengguna)
-      // FASE 3/4 — PROMPT (persis template, tanpa tambahan — v1.2.4; anti duplikat)
-      statusMage("🤖 (3/4): memasukkan prompt…", false);
-      const rT = await wc.executeJavaScript(skripTeksMage(JSON.stringify(o.prompt || "")), false);
-      statusMage(rT && rT.prompt ? "✓ Prompt terkirim otomatis ke komposer" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!(rT && rT.prompt));
+      // FASE 2/4 — PROMPT (persis template, anti duplikat) — Generate DITAHAN
+      statusMage("🤖 (2/4): memasukkan prompt…", false);
+      const rT = await wc.executeJavaScript(skripTeksMage(JSON.stringify(o.prompt || ""), JSON.stringify(false)), false);
+      statusMage(rT && rT.prompt ? "✓ Prompt terkirim otomatis ke komposer (Generate ditahan — model belum dipilih)" : "⚠ Paste prompt manual (Ctrl+V — prompt sudah di clipboard)", !!(rT && rT.prompt));
       if (Array.isArray(rT && rT.catatan) && rT.catatan.length) statusMage("catatan: " + rT.catatan.join("; "), false);
+      await tidur(1000); // JEDA 1 DTK (permintaan pengguna)
+      // FASE 3/4 — PILIH MODEL GPT IMAGE 2.5 FLARE (TERAKHIR — permintaan pengguna)
+      statusMage("🤖 (3/4): memilih model GPT Image 2.5 Flare…", false);
+      const rA = await wc.executeJavaScript(skripModelMage(), false);
+      if (rA && rA.model) statusMage("✓ Model Mage dipilih otomatis: " + rA.model, false);
+      if (Array.isArray(rA && rA.catatan) && rA.catatan.length) statusMage("catatan model: " + rA.catatan.join("; "), false);
+      await tidur(1000); // JEDA 1 DTK (permintaan pengguna)
+      // FASE 4/4 — GENERATE (baru diklik SETELAH gambar+prompt+model lengkap)
+      statusMage("🤖 (4/4): klik tombol Generate/Buat…", false);
+      let rG = null;
+      try { rG = await wc.executeJavaScript(skripGenerateMage, false); } catch (e) { rG = null; }
+      statusMage(rG && rG.generate ? "✓ Tombol Generate/Buat diklik — menunggu gambar jadi (dipanen otomatis)…" : "⚠ Klik tombol Generate/Buat manual di mage.space (hasil tetap dipanen otomatis)", !!(rG && rG.generate));
+      if (rG && Array.isArray(rG.catatan) && rG.catatan.length) statusMage("catatan generate: " + rG.catatan.join("; "), false);
       o.selesai.add("otomasi");
-      // FASE 4/4 — GENERATE (diklik di fase teks) + panen hasil
-      statusMage(rT && rT.generate ? "✓ Tombol Generate/Buat diklik — menunggu gambar jadi (dipanen otomatis)…" : "⚠ Klik tombol Generate/Buat manual di mage.space (hasil tetap dipanen otomatis)", !!(rT && rT.generate));
       await snapshotImgLamaMage();
       o.jalan = false;
     } catch (e) {
