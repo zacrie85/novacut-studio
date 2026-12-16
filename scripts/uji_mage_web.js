@@ -161,4 +161,15 @@ harus(mc.includes("(1/4): pilih model") && mc.includes("(2/4): memasukkan gambar
 harus(mc.includes("Gambar referensi masuk & TERVERIFIKASI"), "feed lapor gambar TERVERIFIKASI (bukan sekadar 'masuk')");
 harus(mc.includes("(generate|dream|create|send|run|submit|buat)"), "tombol 'Buat' (UI Indonesia) juga dicocokkan utk Generate");
 
+console.log("(K) v1.2.6 — KLIK NYATA tombol '+' via CDP Input.dispatchMouseEvent + INTERSEP dialog pilih file (Page.setInterceptFileChooserDialog → Page.fileChooserOpened) — screenshot: 'tanda + itu untuk memasukan gambar referensi tapi kamu tidak memasukannya':");
+harus(mc.includes("Page.setInterceptFileChooserDialog"), "dialog pilih file DIINTERSEP (tidak pernah muncul & membekukan otomasi)");
+harus(mc.includes("Page.fileChooserOpened"), "event pilihan file ditangkap (backendNodeId)");
+harus((mc.match(/Input\.dispatchMouseEvent/g) || []).length >= 2, "klik NYATA (mousePressed + mouseReleased) — input terpercaya level mesin Chrome, Mage menganggapnya klik pengguna sungguhan");
+harus(mc.includes("backendNodeId"), "file asli disetel via DOM.setFileInputFiles + backendNodeId (input dibuat Mage SAAT dialog diminta)");
+harus(mc.includes("const skripKoordinatUnggah"), "koordinat tombol '+' / Reference / ikon unggah dicari otomatis utk klik nyata");
+harus(mc.includes('type: "mousePressed"') && mc.includes('type: "mouseReleased"'), "dua fase klik nyata lengkap");
+harus(mc.includes("Page.setInterceptFileChooserDialog\", { enabled: false }"), "intersep DIMATIKAN setelah fase unggah — klik '+' manual pengguna tetap normal");
+harus(mc.includes("klik tombol + secara NYATA"), "feed status menjelaskan klik nyata tombol + (jalur pilihan pengguna)");
+harus(mc.includes("cdp.ok ? cdp.cara"), "cara unggah dilaporkan dari hasil CDP nyata (bukan anggapan)");
+
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);
