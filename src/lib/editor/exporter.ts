@@ -1343,7 +1343,14 @@ export async function runBatchExport(assetIds: string[]) {
   // permintaan pengguna: "bisa langsung ke video selanjutnya jika di pengaturan
   // nya dia tidak memerlukan video cover".
   const perluCover = pl.modeExport !== "mp3" && pl.showTitleScreen !== false;
-  const mivoUrut = prefsAI?.provider === "mivo" && perluCover;
+  // v1.2.12: POSTER URUT UNTUK SEMUA PENYEDIA (permintaan pengguna: "poster di
+  // buat satu persatu saja sesuai dengan video yang lagi di proses" — pola Mivo
+  // QRIS). Template AI & Poster Hollywood (CloudFlare) dulu prep 2-3 video
+  // BERSAMAAN tanpa gerbang → SEMUA poster dibuat duluan di awal batch lalu
+  // setCover GLOBAL saling menimpa → poster video B terpasang di video A.
+  // Kini semua penyedia dgn cover: PREP_CONC 1 + gerbang gateSisa (pola Mivo).
+  const posterUrut = perluCover;
+  const mivoUrut = prefsAI?.provider === "mivo" && posterUrut;
   if (mivoUrut) {
     const sisa = Math.max(0, Math.round(Number(pl.gateSisa ?? 3)));
     useEditor.getState().patchExportState({
@@ -1351,6 +1358,10 @@ export async function runBatchExport(assetIds: string[]) {
         sisa > 0
           ? `Mode MIVO: poster video berikutnya sudah mulai dibuat saat video sekarang tersisa ${sisa} bagian terakhir (cover tak tertukar — prep tetap satu per satu)...`
           : "Mode MIVO: poster tiap video dibuat berurutan di studio Mivo — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split (cover tak tertukar)...",
+    });
+  } else if (posterUrut) {
+    useEditor.getState().patchExportState({
+      label: "Mode poster urut: poster tiap video dibuat SATU PER SATU sesuai video yang sedang diproses (pola Mivo) — poster tidak tertukar antar video...",
     });
   }
   // v1.1.0: label awal sesuai mode export & booster — pengguna langsung tahu
@@ -2049,7 +2060,9 @@ export async function runBatchExport(assetIds: string[]) {
       // bagian 1 video memakai job.coverAssetId yang sama.
       // v1.1.0: BOOSTER — bagian paralel mengikuti core CPU (maks 8), bukan setelan 1-5
       const MAX_CONC = BOOSTER ? Math.max(2, Math.min(8, coreCpu - 1)) : Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));
-      const PREP_CONC = mivoUrut ? 1 : BOOSTER ? Math.min(3, Math.max(1, jobs.length)) : Math.min(2, Math.max(1, jobs.length));
+      // v1.2.12: posterUrut (SEMUA penyedia dgn cover — pola Mivo) → prep 1 per 1;
+      // poster video berikutnya dibuat saat video sekarang hampir tuntas
+      const PREP_CONC = posterUrut ? 1 : BOOSTER ? Math.min(3, Math.max(1, jobs.length)) : Math.min(2, Math.max(1, jobs.length));
       // v1.0.75: GERBANG URUT MIVO — prep film N+1 (poster cover di studio Mivo)
       // hanya boleh mulai setelah bagian-bagian film N hampir selesai.
       // (Akar gerbang v1.0.75: dulu poster video berikutnya dibuat selama video berjalan
@@ -2068,9 +2081,9 @@ export async function runBatchExport(assetIds: string[]) {
         const d = segDone.get(vi);
         return !!d && d.size >= total;
       };
-      const gateSisa = mivoUrut ? Math.max(0, Math.round(Number(pl.gateSisa ?? 3))) : 0;
-      const bolehPrepMivo = (vi: number): boolean => {
-        if (!mivoUrut) return true; // penyedia lain: perilaku lama (prep overlap)
+      const gateSisa = posterUrut ? Math.max(0, Math.round(Number(pl.gateSisa ?? 3))) : 0;
+      const bolehPrepPoster = (vi: number): boolean => {
+        if (!posterUrut) return true; // tanpa cover: perilaku lama (prep overlap)
         for (let p = 0; p < vi; p++) {
           if (filmTuntas(p)) continue;
           const d = segDone.get(p);
@@ -2138,11 +2151,13 @@ export async function runBatchExport(assetIds: string[]) {
         // (lewatiFilmAktif/stopSemua) bisa memanggilnya kapan pun
         pump = () => {
           if (settled) return;
-          // mulai prep film berikutnya — v1.0.75: DIJAGA GERBANG URUT MIVO
-          // (bolehPrepMivo); v1.0.77: + pengecualian "tersisa ≤ gateSisa bagian"
+          // mulai prep film berikutnya — v1.0.75: DIJAGA GERBANG URUT (Mivo);
+          // v1.2.12: gerbang utk SEMUA penyedia dgn cover (bolehPrepPoster —
+          // poster dibuat satu per satu sesuai video yang diproses);
+          // v1.0.77: + pengecualian "tersisa ≤ gateSisa bagian"
           // + tombol manual (Stop menahan pekerjaan baru; film yang dilewati
           // tidak disiapkan sama sekali)
-          while (prepRunning < PREP_CONC && prepNext < jobs.length && !stopReq && bolehPrepMivo(prepNext)) {
+          while (prepRunning < PREP_CONC && prepNext < jobs.length && !stopReq && bolehPrepPoster(prepNext)) {
             if (skipSet.has(prepNext)) {
               const vi = prepNext++;
               const total = Math.max(1, jobParts[vi] || 1);
@@ -2241,8 +2256,11 @@ export async function runBatchExport(assetIds: string[]) {
           markJob(jid, { label: ranges.length > 1 ? partTxt : "Merender..." });
           let coverAssetId = job.coverAssetId;
           if (job.frameTimes) {
-            await ensureCoverAsset(job.asset, true, job.frameTimes[i % job.frameTimes.length]);
-            coverAssetId = useEditor.getState().cover.coverAssetId;
+            // v1.2.12: pakai NILAI BALIK ensureCoverAsset (asset film INI) —
+            // dulu baca cover GLOBAL yang bisa tertimpa poster video lain
+            // (akar "poster tertukar" saat prep paralel)
+            const covId = await ensureCoverAsset(job.asset, true, job.frameTimes[i % job.frameTimes.length]);
+            if (covId) coverAssetId = covId;
           }
           // v1.0.69/71: gambar thumbnail part (poster + badge ber-frame) utk INTRO
           // ±1 dtk DI DALAM video (tanpa file terpisah); gagal → tanpa intro

@@ -65,11 +65,11 @@ harus(main.includes("const hashJauh = (a, b)") && main.includes("beda <= 8"), "p
 harus(main.includes("const hashSudahAda = (h, daftar)") && main.includes("selesaiHash"), "kandidat panen ditolak bila sidik pikselnya sudah pernah tercatat (v1.1.8: daftar param utk Mage Web, bawaan tetap daftar Mivo)");
 harus(main.includes("selesaiHash.push(h);"), "sidik poster terpanen dicatat SELAMANYA (bukan cuma URL)");
 const exp = fs.readFileSync("src/lib/editor/exporter.ts", "utf8");
-harus(exp.includes("const mivoUrut = prefsAI?.provider === \"mivo\" && perluCover;"), "penyedia Mivo terdeteksi di runBatchExport — gerbang hanya bila cover memang perlu dibuat (v1.0.77: tanpa cover → video berikutnya langsung diproses)");
+harus(exp.includes("const posterUrut = perluCover;") && exp.includes("const mivoUrut = prefsAI?.provider === \"mivo\" && posterUrut;"), "v1.2.12: posterUrut = perluCover (SEMUA penyedia dgn cover ikut pola urut) + mivoUrut turunan posterUrut");
 // v1.0.71: prep antar-video tetap BERURUTAN utk Mivo (poster tidak tertukar), tetapi
 // bagian split 1 video sumber dirender PARALEL lagi (MAX_CONC tidak dipaksa 1)
 harus(exp.includes("const MAX_CONC = BOOSTER ? Math.max(2, Math.min(8, coreCpu - 1)) : Math.max(1, Math.min(5, Math.round(Number(pl.parallel) || 3)));"), "MAX_CONC PARALEL utk semua penyedia — 3 bagian split 1 video sumber dirender bersamaan (v1.0.71; v1.1.0: booster = core CPU maks 8)");
-harus(exp.includes("const PREP_CONC = mivoUrut ? 1 :"), "PREP antar-video tetap BERURUTAN saat Mivo (poster tidak tertukar antar video)");
+harus(exp.includes("const PREP_CONC = posterUrut ? 1 :"), "PREP antar-video BERURUTAN utk SEMUA penyedia dgn cover (v1.2.12 pola Mivo — poster tidak tertukar)");
 harus(exp.includes("Jeda 3 dtk — memberi waktu poster Mivo video sebelumnya"), "jeda 3 dtk antar video (permintaan pengguna)");
 
 console.log("(1e) statis — thumbnail part/episode dari poster (v1.0.67):");
@@ -159,15 +159,15 @@ harus(main.includes("masih aktif (angka ≠ 0)") && main.includes("angka 1 HANYA
 harus(fs.readFileSync("src/components/editor/AIKeyCard.tsx", "utf8").includes("SEMUA kartu model lain di-nol-kan"), "kartu AI menjelaskan cara baru (anti dobel tagihan)");
 
 console.log("(1k) statis — V1.0.75: GERBANG URUT MIVO — poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split:");
-harus(exp.includes("const filmTuntas = (vi: number): boolean =>") && exp.includes("const bolehPrepMivo = (vi: number): boolean =>"), "gerbang urut ada di penjadwal antrean (filmTuntas + bolehPrepMivo)");
-harus(exp.includes("while (prepRunning < PREP_CONC && prepNext < jobs.length && !stopReq && bolehPrepMivo(prepNext))"), "loop prep DIJAGA gerbang + Stop — prep film N+1 tertahan sampai film N hampir tuntas / dihentikan");
-harus(exp.includes("if (!mivoUrut) return true; // penyedia lain: perilaku lama (prep overlap)"), "gerbang hanya untuk penyedia Mivo — penyedia lain perilaku lama");
+harus(exp.includes("const filmTuntas = (vi: number): boolean =>") && exp.includes("const bolehPrepPoster = (vi: number): boolean =>"), "gerbang urut ada di penjadwal antrean (filmTuntas + bolehPrepPoster — v1.2.12 semua penyedia)");
+harus(exp.includes("while (prepRunning < PREP_CONC && prepNext < jobs.length && !stopReq && bolehPrepPoster(prepNext))"), "loop prep DIJAGA gerbang + Stop — prep film N+1 tertahan sampai film N hampir tuntas / dihentikan");
+harus(exp.includes("if (!posterUrut) return true; // tanpa cover: perilaku lama (prep overlap)"), "gerbang hanya bila cover diperlukan — tanpa cover (v1.0.77) perilaku lama");
 harus(exp.includes("if (!total) return false; // film belum pernah prep — pasti belum tuntas") && exp.includes("return !!d && d.size >= total;"), "film tuntas = SEMUA bagiannya selesai (belum prep / belum semua segmen = belum tuntas)");
 harus(exp.includes("selama video berjalan") && exp.includes("salah pasang cover"), "komentar menjelaskan akar bug: poster video berikutnya menimpa cover video yang sedang berjalan");
 harus(exp.includes("poster video berikutnya baru dibuat SETELAH video sekarang tuntas render/export/split"), "pesan status Mode MIVO menjelaskan urutan baru ke pengguna");
 
 console.log("(1l) statis — V1.0.77: PENGECEUALIAN 3 BAGIAN TERAKHIR + TOMBOL MANUAL + WATCHDOG + ANTAR-TOKEN:");
-harus(exp.includes("const gateSisa = mivoUrut ? Math.max(0, Math.round(Number(pl.gateSisa ?? 3))) : 0;"), "gerbang dibuka Lebih Awal: setelan gateSisa (bawaan 3 bagian terakhir)");
+harus(exp.includes("const gateSisa = posterUrut ? Math.max(0, Math.round(Number(pl.gateSisa ?? 3))) : 0;"), "gerbang dibuka Lebih Awal: setelan gateSisa (bawaan 3 bagian terakhir) — kini utk semua penyedia dgn cover");
 harus(exp.includes("if (jobParts[p] - d.size > gateSisa) return false;"), "poster video berikutnya boleh mulai saat tersisa ≤ gateSisa bagian (video macet tak menggantung batch)");
 harus(exp.includes("export function batchSkipCurrentVideo()") && exp.includes("export function batchStopRender()"), "TOMBOL MANUAL diekspor: Lewati video ini (Next) + Stop render");
 harus(exp.includes("const lewatiFilmAktif") && exp.includes("const stopSemua") && exp.includes("skipSet.has(t.vi)"), "penjadwal mendukung LEWATI (bagian dibuang tanpa file) & STOP (tidak ada pekerjaan baru)");
