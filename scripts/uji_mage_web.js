@@ -30,7 +30,7 @@ harus(mc.includes('ipcMain.handle("mage:open-folder"'), "handler mage:open-folde
 harus(mc.includes('ipcMain.handle("mage:web-open"'), "handler mage:web-open (browser Mage manual, tanpa otomasi)");
 harus(mc.includes('path.join(base, "NOVACUT-Mage")'), "folder kerja NOVACUT-Mage (ala NOVACUT-Mivo)");
 harus(mc.includes('partition: "persist:mage"'), "BrowserWindow sesi persist:mage — login & Gems tersimpan");
-harus(mc.includes("https://www.mage.space/explore"), "v1.1.9: browser memuat SHELL APP (/explore) — bukan landing marketing");
+harus(mc.includes('loadURL("https://www.mage.space/")') && !mc.includes("mage.space/explore"), "v1.2.11: browser memuat HOME mage.space — persis alur video pengguna (feed Model + tombol Buat + panel Hasil generasi)");
 harus(mc.includes("const kandidat = () =>"), "v1.1.9: skor kandidat komposer (viewport + terbesar)");
 harus(mc.includes('!e.closest("a,article")'), "v1.1.9: kartu CONTOH (dalam <a>/<article>) tidak dianggap komposer");
 harus(mc.includes('document.execCommand("insertText"'), "v1.1.9: isi prompt contenteditable via execCommand insertText");
@@ -182,7 +182,7 @@ harus(mc.indexOf("(1/4): memasukkan gambar referensi") < mc.indexOf("(2/4): klik
 harus(mc.includes("prompt TIDAK dikirim sebelum gambar masuk") && mc.includes("o.gambarCoba"), "GERBANG: gambar belum masuk → prompt TIDAK jalan (percobaan dihitung, maksimal 3)");
 harus(mc.includes("otomasi berhenti total") && mc.includes("prompt & model DILEWATI"), "3 percobaan gagal → otomasi berhenti total + instruksi manual lengkap");
 harus(mc.includes("JSON.stringify(false)), false)"), "fase prompt TIDAK mengklik Generate (ditahan sampai model dipilih)");
-harus(mc.includes("const skripGenerateMage") && mc.includes("executeJavaScript(skripGenerateMage, false)"), "Generate TERPISAH — baru diklik SETELAH gambar+prompt+model lengkap");
+harus(mc.includes("const skripGenerateMage") && mc.includes("executeJavaScript(skripGenerateMage(JSON.stringify(gemAwal), JSON.stringify(dasarHasil)), false)"), "Generate TERPISAH — baru diklik SETELAH gambar+prompt+model lengkap (bawa sinyal Gems/hasil utk verifikasi)");
 harus(mc.includes("const skripKomposerMage") && mc.includes("executeJavaScript(skripKomposerMage, false)"), "gerbang komposer ringan tanpa efek samping sebelum fase gambar");
 
 console.log("(M) v1.2.8 — GERBANG BOCOR DITUTUP (verifikasi ketat: hanya img DI DALAM area komposer, ≥28px) + urutan klik persis pengguna: klik KOTAK PROMPT → paste → klik LAGI kolom prompt → prompt (laporan: gambar tak masuk tapi prompt/model/generate jalan):");
@@ -210,14 +210,25 @@ harus(mc.includes("paste natif+Ctrl+V terkirim"), "cara0 menjelaskan dua jalur p
 
 console.log("(O) v1.2.10 — dari screenshot pengguna (Mage BERHASIL generate poster BENAR, tapi app jatuh ke 'Frame klasik (AI gagal)'): Generate diklik NYATA via CDP + VERIFIKASI SUBMIT (komposer kosong / tombol hilang / hasil baru — bukan teks tombol) + konfirmasi popup Gems di dialog + o.selesai HANYA bila terverifikasi (retry otomatis tanpa kirim ulang gambar) + panen KECUALIKAN img komposer:");
 harus(mc.includes("const skripKotakGenerate"), "koordinat tombol Generate utk klik NYATA CDP (+status disabled)");
-harus(mc.includes("klik NYATA + verifikasi submit"), "fase 4: klik NYATA Generate (terpercaya — seperti jari pengguna)");
-harus(mc.includes("komposer kosong — prompt terkirim"), "verifikasi submit: prompt KOSONG = bukti terkirim (bukan teks tombol yang berubah)");
-harus(mc.includes("hasilLuar() > dasarHasil"), "verifikasi submit alternatif: gambar hasil BARU muncul di luar komposer");
+harus(mc.includes("klik nyata + klik sintetis + Enter + verifikasi submit"), "fase 4: 3 cara submit dinyatakan jujur di feed");
+harus(mc.includes("GENERASI MULAI — bukti nyata"), "verifikasi submit: BUKTI nyata di feed (Gems berkurang / berjalan / hasil baru)");
+harus(mc.includes("Sisa") && mc.includes("Gems"), "verifikasi submit: Sisa Gems BERKURANG = bukti terkirim (video: 121 → 93)");
 harus(mc.includes("aria-disabled"), "tombol disabled (unggahan/preview belum siap) terdeteksi & dilaporkan");
 harus(mc.includes('[role="dialog"],[role="alertdialog"]') && mc.includes("res.konfirmasi = true"), "popup/modal konfirmasi (Gems) diklik otomatis — HANYA tombol di dalam dialog (bukan nav halaman)");
-harus(mc.includes('if (rG && rG.generate) o.selesai.add("otomasi")'), "otomasi HANYA ditandai selesai bila Generate TERVERIFIKASI — poll mencoba ulang otomatis");
+harus(mc.includes('if (nyala) o.selesai.add("otomasi")'), "otomasi HANYA ditandai selesai bila ada SINYAL nyata — poll mencoba ulang otomatis");
 harus(mc.includes("const skripSudahAdaGambar") && mc.includes("SUDAH ada di komposer"), "percobaan lanjutan: thumbnail sudah ada → gambar TIDAK dikirim ulang (anti duplikat)");
 harus(mc.includes("(!kot || !kot.contains(img))"), "panen: img DI DALAM komposer (thumbnail referensi) dikecualikan — tak dipanen sbg hasil");
-harus(mc.includes("Generate BELUM terverifikasi"), "feed jujur saat Generate gagal + info retry otomatis");
+harus(mc.includes("BELUM menyala setelah 3 cara"), "feed jujur saat Buat gagal: klik nyata+klik sintetis+Enter tanpa sinyal + retry otomatis");
+
+console.log("(P) v1.2.11 — dari VIDEO ALUR ASLI pengguna (43 dtk, frame per frame): tombol oranye 'Buat' ditembak PERSIS (teks eksak — '+ Buat' nav tak tertukar), prompt TIDAK dikosongkan setelah Buat (verifikasi 'komposer kosong' v1.2.10 MUSTAHIL lolos — akar 'Generate tidak pernah ditekan'), 3 CARA submit (klik nyata CDP → klik sintetis+dialog → Enter VK13), bukti submit = SINYAL NYATA (Sisa Gems berkurang 121→93 / entri 'berjalan' / hasil baru), gerbang gambar 3→6 & jembatan tetap hidup (hasil klik MANUAL pengguna ikut dipanen), URL = HOME mage.space persis video:");
+harus(mc.includes("const skripGemMage"), "pembaca Sisa Gems dari innerText halaman (sinyal biaya dipotong)");
+harus(mc.includes("const skripCekSubmitMage") && mc.includes("const skripHasilLuarMage"), "verifikasi submit = sinyal NYATA (Gems berkurang / berjalan / hasil baru di luar komposer)");
+harus(mc.includes("/^(buat|generate|create|run)$/i"), "tombol Buat dicari TEKS EKSAK (tombol oranye komposer di bawah — bukan '+ Buat' nav atas)");
+harus(mc.includes("windowsVirtualKeyCode: 13") && mc.includes('code: "Enter"'), "CARA 3: Enter (VK 13) via CDP di kolom prompt (komposer chat: Enter = kirim)");
+harus(mc.includes("percobaan ${o.gambarCoba}/6"), "gerbang gambar diperlongas 3 → 6 percobaan (jembatan tak cepat putus)");
+harus(mc.includes("HASIL TETAP DIPANEN OTOMATIS") && mc.includes("klik MANUAL pengguna tetap dipanen"), "hasil klik MANUAL pengguna ikut dipanen — jembatan tidak diputus dini");
+harus(mc.includes("Gems " + "…") || mc.includes("(biaya dipotong — generasi mulai)"), "sinyal Gems menyebut biaya dipotong (video: 121 → 93)");
+harus(mc.includes("berjalan"), "sinyal entri 'berjalan' di panel Hasil generasi (teks nyata di halaman)");
+harus(mc.includes("label: (tb.textContent || \"\").trim().slice(0, 20)"), "koordinat klik menyertakan label tombol (diagnostik jujur di log)");
 
 console.log(`\n=== ${jumlah} asersi: ${process.exitCode ? "ADA YANG GAGAL ✗" : "SEMUA LULUS ✓"} ===`);

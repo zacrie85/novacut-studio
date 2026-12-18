@@ -1593,7 +1593,7 @@ function registerFSIpc() {
   // (prompt + referensi) hanya ada di shell app utk pengguna LOGIN — komposer
   // Mage gaya CHAT ("Ask for a video, an ad, a campaign, anything…"). Karena
   // itu otomasinya multi-strategi + gerbang:
-  //  1) muat langsung https://www.mage.space/explore (shell app — bukan landing);
+  //  1) muat langsung https://www.mage.space/ (HOME — persis alur video pengguna: feed Model + komposer tombol Buat + panel Hasil generasi);
   //  2) GERBANG: komposer dicari dgn skor (terlihat di viewport + bukan kartu
   //     contoh di dalam <a>/<article> + terbesar) — BILA TIDAK KETEMU otomasi
   //     TIDAK ditandai selesai → poll mencoba ulang tiap 15 dtk (login tersimpan
@@ -2036,40 +2036,39 @@ function registerFSIpc() {
   })()`;
   // v1.2.7: Generate TERPISAH — urutan baru gambar → prompt → model → Generate
   // (Generate TIDAK boleh menyala sebelum model GPT Image 2.5 Flare terpilih).
-  // v1.2.10: Generate + VERIFIKASI SUBMIT — klik lama tak terverifikasi: teks
-  // tombol "Generate" tak berubah setelah submit → dianggap gagal; bila popup
-  // Gems/konfirmasi muncul, tombol di dalamnya tak pernah diklik → generasi
-  // tak pernah jalan (laporan pengguna: app jatuh ke "Frame klasik (AI gagal)").
-  // Verifikasi baru = prompt KOSONG (komposer dibersihkan saat kirim) / tombol
-  // generate hilang / gambar hasil BARU muncul di luar komposer.
-  const skripGenerateMage = `(async () => {
+  // v1.2.11: Generate versi CERMIN VIDEO — klik sintetis tombol Buat (eksak)
+  // + konfirmasi dialog, dinilai dari SINYAL NYATA (Gems berkurang / berjalan /
+  // hasil baru). Prompt TIDAK dikosongkan Mage setelah Buat → cek "kosong"
+  // v1.2.10 dihapus (mustahil lolos — akar "Generate tidak pernah ditekan").
+  const skripGenerateMage = (gemAwalJson, dasarJson) => `(async () => {
     ${dasarMage}
-    const res = { generate: false, kosong: false, konfirmasi: false, catatan: [] };
-    const teksK = () => { const ks = kandidat(); return ks[0] ? String(ks[0].tagName === "TEXTAREA" || ks[0].tagName === "INPUT" ? ks[0].value : ks[0].textContent || "") : ""; };
-    const hasilLuar = () => {
+    const res = { generate: false, konfirmasi: false, sinyal: "", catatan: [] };
+    const eksak = () => [...document.querySelectorAll('button,[role="button"]')].filter((b) => { const t = (b.textContent || "").trim(); const r = b.getBoundingClientRect(); return tampil(b) && /^(buat|generate|create|run)$/i.test(t) && r.y > window.innerHeight * 0.45; })[0];
+    const sinyal = () => {
+      const m = (document.body.innerText || "").match(/Sisa\\s*([\\d.,]+)\\s*Gems?/i);
+      const gem = m ? parseFloat(m[1].replace(/\\./g, "").replace(/,/g, ".")) : NaN;
+      if (!isNaN(gem) && ${gemAwalJson} > 0 && gem < ${gemAwalJson} - 0.5) return "Gems " + ${gemAwalJson} + " → " + m[1] + " (biaya dipotong)";
+      if (/berjalan|generating|in progress/i.test(document.body.innerText || "")) return "entri 'berjalan' muncul di panel Hasil generasi";
       const kot = kotKomposer();
-      return [...document.querySelectorAll("img")].filter((im) => im.naturalWidth >= 512 && /^https?:/i.test(im.src) && (!kot || !kot.contains(im))).length;
+      const hasil = [...document.querySelectorAll("img")].filter((im) => im.naturalWidth >= 512 && /^https?:/i.test(im.src) && (!kot || !kot.contains(im))).length;
+      if (hasil > ${dasarJson}) return "hasil baru muncul (" + (hasil - ${dasarJson}) + ")";
+      return "";
     };
-    const dasarHasil = hasilLuar();
-    for (let coba = 0; coba < 3 && !res.generate; coba++) {
+    for (let coba = 0; coba < 2 && !res.generate; coba++) {
       const ks = kandidat();
-      if (!ks.length) { res.catatan.push("komposer hilang"); break; }
-      const tb = kirimDalam(ks[0])[0] || null;
-      if (!tb) { res.catatan.push("tombol generate tidak ketemu (coba " + (coba + 1) + ")"); await sleep(2500); continue; }
-      if (tb.disabled || tb.getAttribute("aria-disabled") === "true") res.catatan.push("tombol masih disabled — unggahan/preview belum siap (coba " + (coba + 1) + ")");
+      const tb = (ks[0] ? kirimDalam(ks[0])[0] : null) || eksak() || null;
+      if (!tb) { res.catatan.push("tombol Buat/Generate tidak ketemu (coba " + (coba + 1) + ")"); await sleep(2500); continue; }
+      if (tb.disabled || tb.getAttribute("aria-disabled") === "true") res.catatan.push("tombol Buat masih disabled — unggahan/preview belum siap (coba " + (coba + 1) + ")");
       klikNyata(tb);
-      await sleep(2000);
-      // popup/modal konfirmasi (Gems dsb.) — klik tombol konfirmasi DI DALAM
-      // dialog yang tampak (bukan tombol nav halaman)
+      await sleep(3000);
       try {
         const dlg = [...document.querySelectorAll('[role="dialog"],[role="alertdialog"],[class*="modal"],[class*="popup"],[class*="dialog"],[class*="overlay"]')].filter((d) => tampil(d))[0];
-        const km = dlg ? [...dlg.querySelectorAll('button,[role="button"]')].filter((b) => tampil(b) && /^(confirm|lanjut|continue|yes|ya|ok|oke|generate|create|run|submit|buat)\b/i.test((b.textContent || "").trim()) && (b.textContent || "").trim().length < 40)[0] : null;
-        if (km) { klikNyata(km); res.konfirmasi = true; await sleep(2000); }
+        const km = dlg ? [...dlg.querySelectorAll('button,[role="button"]')].filter((b) => tampil(b) && /^(confirm|lanjut|continue|yes|ya|ok|oke|generate|create|run|submit|buat)\\b/i.test((b.textContent || "").trim()) && (b.textContent || "").trim().length < 40)[0] : null;
+        if (km) { klikNyata(km); res.konfirmasi = true; await sleep(2500); }
       } catch {}
-      if (!teksK().trim()) { res.generate = true; res.kosong = true; break; }
-      const ks2 = kandidat();
-      if (!ks2.length || !(kirimDalam(ks2[0])[0])) { res.generate = true; res.catatan.push("tombol generate hilang — dianggap terkirim"); break; }
-      if (hasilLuar() > dasarHasil) { res.generate = true; res.catatan.push("gambar hasil BARU muncul di luar komposer"); break; }
+      const cek = sinyal();
+      if (cek) { res.generate = true; res.sinyal = cek; break; }
+      res.catatan.push("klik 'Buat' terkirim tapi tanpa sinyal (coba " + (coba + 1) + ")");
     }
     try { window.__ncPanenT = Date.now(); } catch (e) {}
     return res;
@@ -2107,14 +2106,41 @@ function registerFSIpc() {
     const r = el.getBoundingClientRect();
     return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), label: (el.textContent || "").trim().slice(0, 24) });
   })()`;
-  // v1.2.10: KOORDINAT tombol Generate utk klik NYATA CDP + status disabled
+  // v1.2.11: SINYAL HASIL NYATA (persis teks di halaman, dari video):
+  // "Sisa N Gems" (biaya dipotong saat Buat — video: 121 → 93)
+  const skripGemMage = `((document.body.innerText || "").match(/Sisa\\s*([\\d.,]+)\\s*Gems?/i) || [])[1] || ""`;
+  // jumlah hasil (img ≥512px, https) DI LUAR komposer — dasar diff "hasil baru"
+  const skripHasilLuarMage = `(async () => {
+    ${dasarMage}
+    const kot = kotKomposer();
+    return [...document.querySelectorAll("img")].filter((im) => im.naturalWidth >= 512 && /^https?:/i.test(im.src) && (!kot || !kot.contains(im))).length;
+  })()`;
+  // v1.2.11: VERIFIKASI SUBMIT via sinyal nyata — bukan "komposer kosong"
+  // (Mage TIDAK mengosongkan prompt setelah Buat — terlihat di video: prompt
+  // masih utuh saat generasi berjalan → verifikasi v1.2.10 mustahil lolos)
+  const skripCekSubmitMage = (gemAwalJson, dasarJson) => `(async () => {
+    ${dasarMage}
+    const res = { submit: false, sinyal: "" };
+    const m = (document.body.innerText || "").match(/Sisa\\s*([\\d.,]+)\\s*Gems?/i);
+    const gem = m ? parseFloat(m[1].replace(/\\./g, "").replace(/,/g, ".")) : NaN;
+    if (!isNaN(gem) && ${gemAwalJson} > 0 && gem < ${gemAwalJson} - 0.5) { res.submit = true; res.sinyal = "Gems " + ${gemAwalJson} + " → " + m[1] + " (biaya dipotong — generasi mulai)"; return res; }
+    if (/berjalan|generating|in progress/i.test(document.body.innerText || "")) { res.submit = true; res.sinyal = "entri 'berjalan' muncul di panel Hasil generasi"; return res; }
+    const kot = kotKomposer();
+    const hasil = [...document.querySelectorAll("img")].filter((im) => im.naturalWidth >= 512 && /^https?:/i.test(im.src) && (!kot || !kot.contains(im))).length;
+    if (hasil > ${dasarJson}) { res.submit = true; res.sinyal = "hasil baru muncul (" + (hasil - ${dasarJson}) + " gambar)"; }
+    return res;
+  })()`;
+  // v1.2.11: KOORDINAT tombol Buat — TEKS EKSAK /^(buat|generate|create|run)$/i
+  // (tombol oranye komposer di bawah; "+ Buat" di nav atas TIDAK tertukar —
+  // y > 45% viewport). Diambil utk KLIK NYATA CDP + status disabled.
   const skripKotakGenerate = `(async () => {
     ${dasarMage}
+    const eksak = () => [...document.querySelectorAll('button,[role="button"]')].filter((b) => { const t = (b.textContent || "").trim(); const r = b.getBoundingClientRect(); return tampil(b) && /^(buat|generate|create|run)$/i.test(t) && r.y > window.innerHeight * 0.45; }).sort((a, z) => a.getBoundingClientRect().y - z.getBoundingClientRect().y)[0];
     const ks = kandidat();
-    const tb = ks[0] ? kirimDalam(ks[0])[0] || null : null;
+    const tb = (ks[0] ? kirimDalam(ks[0])[0] : null) || eksak() || null;
     if (!tb) return "{}";
     const r = tb.getBoundingClientRect();
-    return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), mati: !!(tb.disabled || tb.getAttribute("aria-disabled") === "true") });
+    return JSON.stringify({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), mati: !!(tb.disabled || tb.getAttribute("aria-disabled") === "true"), label: (tb.textContent || "").trim().slice(0, 20) });
   })()`;
   // v1.2.10: bila thumbnail referensi SUDAH ada di komposer (percobaan lanjutan
   // setelah Generate gagal terverifikasi) — gambar TIDAK dikirim ulang
@@ -2188,12 +2214,12 @@ function registerFSIpc() {
       // GERBANG (permintaan pengguna): gambar belum masuk → JANGAN kirim prompt
       if (!gambar) {
         o.gambarCoba = (o.gambarCoba || 0) + 1;
-        if (o.gambarCoba < 3) {
-          statusMage(`⚠ Gambar referensi BELUM masuk (percobaan ${o.gambarCoba}/3) — otomasi BERHENTI DI SINI: prompt TIDAK dikirim sebelum gambar masuk (permintaan pengguna) — mencoba ulang otomatis… (${(cdp && cdp.alasan) || "thumbnail belum terlihat"})`, false);
+        if (o.gambarCoba < 6) {
+          statusMage(`⚠ Gambar referensi BELUM masuk (percobaan ${o.gambarCoba}/6) — otomasi BERHENTI DI SINI: prompt TIDAK dikirim sebelum gambar masuk (permintaan pengguna) — mencoba ulang otomatis… (${(cdp && cdp.alasan) || "thumbnail belum terlihat"}) — BANTU MANUAL: klik + di mage.space → pilih REFERENSI-frame.png di folder NOVACUT-Mage (atau Ctrl+V)`, false);
           o.jalan = false;
           return;
         }
-        statusMage("⚠✗ Gambar referensi belum masuk setelah 3 percobaan — otomasi berhenti total: prompt & model DILEWATI (aturan: tanpa gambar referensi, poster tidak sesuai adegan video). MASUKKAN MANUAL: klik tombol + di mage.space → pilih REFERENSI-frame.png di folder NOVACUT-Mage (atau Ctrl+V — gambar sudah di clipboard), lalu ketik prompt → pilih GPT Image 2.5 Flare → Generate. Hasil tetap dipanen otomatis.", false);
+        statusMage("⚠✗ Gambar referensi belum masuk setelah 6 percobaan — otomasi berhenti total: prompt & model DILEWATI (aturan: tanpa gambar referensi, poster tidak sesuai adegan video). MASUKKAN MANUAL: klik tombol + di mage.space → pilih REFERENSI-frame.png di folder NOVACUT-Mage (atau Ctrl+V — gambar sudah di clipboard), lalu klik tombol Buat — HASIL TETAP DIPANEN OTOMATIS selama jembatan aktif (±12 mnt), termasuk hasil klik MANUAL pengguna.", false);
         o.selesai.add("otomasi");
         o.jalan = false;
         return;
@@ -2229,19 +2255,56 @@ function registerFSIpc() {
       // skrip verifikasi submit (klik ulang + konfirmasi popup + cek komposer
       // kosong / tombol hilang / hasil baru). o.selesai HANYA bila terverifikasi
       // → otomasi mencoba ulang otomatis (gambar/prompt TIDAK dikirim ulang).
-      statusMage("🤖 (4/4): klik tombol Generate/Buat (klik NYATA + verifikasi submit)…", false);
+      // FASE 4/4 — GENERATE (baru diklik SETELAH gambar+prompt+model lengkap)
+      // v1.2.11: CERMIN ALUR VIDEO PENGUGUNA — 3 CARA submit berurutan:
+      // (1) klik NYATA CDP pada tombol oranye "Buat" (teks eksak);
+      // (2) klik sintetis + konfirmasi dialog (skripGenerateMage);
+      // (3) ENTER di kolom prompt (komposer chat: Enter = kirim).
+      // Keberhasilan dinilai dari SINYAL NYATA: Sisa Gems BERKURANG (121→93 di
+      // video) / entri "berjalan" / hasil baru di luar komposer — bukan
+      // "komposer kosong" (Mage TIDAK mengosongkan prompt setelah Buat).
+      statusMage("🤖 (4/4): klik tombol Generate (klik nyata + klik sintetis + Enter + verifikasi submit)…", false);
+      let gemAwal = 0, dasarHasil = 0;
+      try { gemAwal = parseFloat(String(await wc.executeJavaScript(skripGemMage, false) || "").replace(/\./g, "").replace(/,/g, ".")) || 0; } catch {}
+      try { dasarHasil = parseInt(await wc.executeJavaScript(skripHasilLuarMage, false), 10) || 0; } catch {}
+      let nyala = false, bukti = "", kena1 = false, rG = null;
+      const cekSubmit = async () => {
+        try {
+          const c = JSON.parse(await wc.executeJavaScript(skripCekSubmitMage(JSON.stringify(gemAwal), JSON.stringify(dasarHasil)), false));
+          if (c && c.submit) { nyala = true; bukti = c.sinyal || "sinyal submit"; }
+          return !!(c && c.submit);
+        } catch { return false; }
+      };
+      // CARA 1 — klik NYATA CDP pada tombol Buat (terpercaya, seperti jari pengguna)
       try {
         if (!wc.debugger.isAttached()) wc.debugger.attach("1.3");
         const kg0 = JSON.parse(await wc.executeJavaScript(skripKotakGenerate, false));
         if (kg0 && typeof kg0.x === "number" && !kg0.mati) {
           await wc.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x: kg0.x, y: kg0.y, button: "left", clickCount: 1 });
           await wc.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x: kg0.x, y: kg0.y, button: "left", clickCount: 1 });
+          kena1 = true;
         }
       } catch {}
-      let rG = null;
-      try { rG = await wc.executeJavaScript(skripGenerateMage, false); } catch (e) { rG = null; }
-      statusMage(rG && rG.generate ? `✓ Generate TERKIRIM & TERVERIFIKASI (${rG.kosong ? "komposer kosong — prompt terkirim" : ((rG.catatan || [])[0] || "tombol berubah")}${rG.konfirmasi ? "; konfirmasi popup diklik" : ""}) — menunggu gambar jadi (dipanen otomatis)…` : `⚠ Generate BELUM terverifikasi (${((rG && rG.catatan) || []).join("; ") || "alasan tidak diketahui"}) — otomasi mencoba ulang otomatis (gambar/prompt tidak dikirim ulang bila sudah ada)`, !!(rG && rG.generate));
-      if (rG && rG.generate) o.selesai.add("otomasi");
+      await tidur(3500);
+      await cekSubmit();
+      // CARA 2 — klik sintetis + konfirmasi dialog + sinyal
+      if (!nyala) {
+        try { rG = await wc.executeJavaScript(skripGenerateMage(JSON.stringify(gemAwal), JSON.stringify(dasarHasil)), false); } catch (e) { rG = null; }
+        if (rG && rG.generate) { nyala = true; bukti = rG.sinyal || ((rG.catatan || [])[0] || "sinyal skrip"); }
+        else await cekSubmit();
+      }
+      // CARA 3 — ENTER di kolom prompt (komposer chat: Enter = kirim)
+      if (!nyala) {
+        try {
+          if (!wc.debugger.isAttached()) wc.debugger.attach("1.3");
+          await wc.debugger.sendCommand("Input.dispatchKeyEvent", { type: "keyDown", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter", text: "\r" });
+          await wc.debugger.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", windowsVirtualKeyCode: 13, code: "Enter", key: "Enter" });
+        } catch {}
+        await tidur(3500);
+        await cekSubmit();
+      }
+      statusMage(nyala ? `✓ GENERASI MULAI — bukti nyata: ${bukti || "sinyal submit"}${rG && rG.konfirmasi ? " (+konfirmasi dialog diklik)" : ""} — hasil dipanen otomatis begitu jadi…` : `⚠ Tombol Buat BELUM menyala setelah 3 cara (klik nyata${kena1 ? " ✓ terkirim" : " gagal — tombol tak ketemu/disabled"} + klik sintetis + Enter) tanpa sinyal Gems/berjalan/hasil — otomasi mencoba ulang otomatis; hasil dari klik MANUAL pengguna tetap dipanen…`, false);
+      if (nyala) o.selesai.add("otomasi");
       await snapshotImgLamaMage();
       o.jalan = false;
     } catch (e) {
@@ -2272,7 +2335,7 @@ function registerFSIpc() {
       if (mageWebWin && !mageWebWin.isDestroyed()) {
         // jalur pakai-ulang hanya untuk pembukaan MANUAL (tanpa otomasi)
         mageWebWin.focus();
-        mageWebWin.webContents.loadURL("https://www.mage.space/explore").catch(() => {});
+        mageWebWin.webContents.loadURL("https://www.mage.space/").catch(() => {});
       } else {
         mageWebWin = new BrowserWindow({
           width: 1280,
@@ -2310,7 +2373,7 @@ function registerFSIpc() {
           jalankanOtomasiMage();
         });
         mageWebWin.webContents.on("did-navigate-in-page", () => jalankanOtomasiMage());
-        mageWebWin.webContents.loadURL("https://www.mage.space/explore").catch(() => {});
+        mageWebWin.webContents.loadURL("https://www.mage.space/").catch(() => {});
       }
       statusMage(prompt || imageB64 ? "🌐 Browser Mage dibuka dalam app — otomasi menunggu halaman siap…" : "🌐 Browser Mage dibuka dalam app — login & Gems tersimpan (cukup sekali)", true);
       setTimeout(() => {
