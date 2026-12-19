@@ -597,7 +597,9 @@ export function renderPosterTextDataURL(
   if (!ctx) return "";
   posterLatar(ctx, input.img, w, h);
   const wide = w > h;
-  const teks = bersihkanJudul(input.title).toUpperCase();
+  // v1.2.14: judul poster GAYA FILM LAYAR LEBAR — gabungan huruf besar & kecil
+  // ala poster bioskop (dulu .toUpperCase() kapital semua — permintaan pengguna)
+  const teks = judulGayaFilm(bersihkanJudul(input.title));
   let accent = "#5ec8f8";
   if (input.posterTplId === "poster-komik") {
     // HUMOR #BAPER: kata pertama putih miring + sisanya kuning besar (Alfa Slab
@@ -868,7 +870,7 @@ function waitVideoFrame(video: HTMLVideoElement, timeoutMs = 1200): Promise<void
 }
 
 /** Seek video ke waktu t dan tunggu frame siap digambar */
-async function seekVideo(video: HTMLVideoElement, t: number) {
+async function seekVideo(video: HTMLVideoElement, t: number, waitMs = 1200) {
   await new Promise<void>((res) => {
     let settled = false;
     const done = () => {
@@ -885,7 +887,7 @@ async function seekVideo(video: HTMLVideoElement, t: number) {
     }
     setTimeout(done, 3000);
   });
-  await waitVideoFrame(video);
+  await waitVideoFrame(video, waitMs);
 }
 
 /** Tunggu video siap (metadata + frame pertama) */
@@ -894,7 +896,7 @@ async function loadVideo(video: HTMLVideoElement): Promise<boolean> {
     if (video.readyState >= 2) return res();
     video.onloadeddata = () => res();
     video.onerror = () => res();
-    setTimeout(res, 5000);
+    setTimeout(res, 8000); // v1.2.14: decoder sibuk render paralel — muat lebih sabar
   });
   return !!video.videoWidth;
 }
@@ -1012,22 +1014,34 @@ export async function grabFrame(url: string, time: number, maxW = 1280): Promise
       attached = true;
     }
     try {
+      // v1.2.14: TAHAN BANTING — saat prep berjalan BARENG render Turbo aktif
+      // (posterUrut v1.2.12), decoder GPU sibuk → frame sering telat/beku → dulu
+      // langsung dianggap gagal → poster jatuh ke gradasi KOSONG ("blank layar
+      // kosong"). Kini tunggu makin lama tiap percobaan + gambar ulang bertahap
+      // sampai frame benar-benar ada di kanvas.
+      const waitMs = [1200, 2400, 3600][attempt];
       const ok = await loadVideo(video);
       if (!ok || !video.videoWidth) continue;
       const t = attempt === 1 ? Math.max(0, time + 0.4) : time;
-      await seekVideo(video, t);
+      await seekVideo(video, t, waitMs);
       const scale = Math.min(1, maxW / video.videoWidth);
       const c = document.createElement("canvas");
       c.width = Math.max(2, Math.round(video.videoWidth * scale));
       c.height = Math.max(2, Math.round(video.videoHeight * scale));
       const ctx = c.getContext("2d");
       if (!ctx) continue;
-      ctx.drawImage(video, 0, 0, c.width, c.height);
-      if (!canvasIsBlack(c)) return c.toDataURL("image/jpeg", 0.92);
+      const gambarSampaiAda = async (): Promise<boolean> => {
+        for (let u = 0; u < 4; u++) {
+          if (u > 0) await new Promise((r) => setTimeout(r, 300));
+          ctx.drawImage(video, 0, 0, c.width, c.height);
+          if (!canvasIsBlack(c)) return true;
+        }
+        return false;
+      };
+      if (await gambarSampaiAda()) return c.toDataURL("image/jpeg", 0.92);
       // hitam → re-seek mundur sedikit (frame ini mungkin gagal decode) lalu gambar lagi
-      await seekVideo(video, Math.max(0, t - 0.1));
-      ctx.drawImage(video, 0, 0, c.width, c.height);
-      if (!canvasIsBlack(c)) return c.toDataURL("image/jpeg", 0.92);
+      await seekVideo(video, Math.max(0, t - 0.1), waitMs);
+      if (await gambarSampaiAda()) return c.toDataURL("image/jpeg", 0.92);
     } catch {
       /* lanjut percobaan berikutnya */
     } finally {
@@ -1104,6 +1118,36 @@ export function aiRecommendTemplates(title: string, brightness: number, count = 
  * mis. "KONGLOMERAT... SEKETIK. [42TZYEQ7MOK]" → kode bracket alfanumerik dibuang,
  * sisa pemisah kosong dipangkas. Judul yang diketik pengguna sendiri tak tersentuh
  * selama tak membawa pola kode bracket. */
+/** v1.2.14: gaya penulisan judul POSTER FILM LAYAR LEBAR — gabungan huruf besar
+ * dan kecil ala poster bioskop (Title Case): kata penting kapital di awal, kata
+ * sambung kecil (di/ke/dari/dan/the/of/…), kata pertama & terakhir SELALU kapital,
+ * akronim pendek ALL-CAPS (AI/HD/BPK) dan camelCase (iPhone) dihormati.
+ * Contoh: "ngamen keliling dunia" → "Ngamen Keliling Dunia";
+ * "the lord of the rings" → "The Lord of the Rings". */
+export function judulGayaFilm(s: string): string {
+  const kecil = new Set([
+    "di", "ke", "dari", "dan", "yang", "untuk", "pada", "dengan", "dalam", "oleh", "kepada", "terhadap", "antara", "seperti", "atau", "jika", "saat",
+    "the", "a", "an", "of", "and", "to", "in", "on", "at", "for", "with", "by", "or", "nor", "as", "vs", "per",
+  ]);
+  const kata = String(s || "").trim().split(/\s+/).filter(Boolean);
+  return kata
+    .map((k, i) => {
+      const polos = k.replace(/[^\p{L}\p{N}]/gu, "");
+      if (!/\p{L}/u.test(polos)) return k; // angka/simbol — apa adanya (Part 2, X-)
+      const semuaKapital = polos === polos.toUpperCase();
+      if (semuaKapital) {
+        // akronim pendek (AI, HD, BPK) / berdigit (PART2) → hormati; kata ALL-CAPS
+        // panjang tanpa digit (nama file kapital) → dibuat gaya film
+        if (polos.length <= 3 || /\d/.test(polos)) return k;
+      } else if (/[A-Z]/.test(k.slice(1))) return k; // camelCase/iPhone — hormati
+      const minor = kecil.has(polos.toLowerCase());
+      const ujung = i === 0 || i === kata.length - 1;
+      if (minor && !ujung) return k.toLowerCase();
+      return k.charAt(0).toUpperCase() + k.slice(1).toLowerCase();
+    })
+    .join(" ");
+}
+
 export function bersihkanJudul(s: string): string {
   let t = (s || "").replace(/\[[0-9A-Za-z_-]{4,}\]/g, " ").replace(/\s*[_|\-–—]\s*$/g, "");
   // v1.0.45: strip juga jadi spasi — nama file "pengalaman-5-menit" dulu tetap

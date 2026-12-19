@@ -881,6 +881,13 @@ export async function runExport() {
  * TANPA memanggil mesin AI: pratinjau otomatis saat pengguna memilih gaya dgn
  * penyedia MIVO tidak boleh membuka studio Mivo (browser + kredit) sebelum
  * Export & Split diklik. Poster AI asli tetap dibuat saat export dimulai. */
+// v1.2.14: PESAN COVER TERAKHIR — bila poster/cover jatuh ke jalur darurat
+// (frame video gagal diambil & AI tidak merespons → gradasi polos), sebabnya
+// terekspor agar baris video di batch MENAMPILKANNYA (feed jujur, tidak diam).
+let _pesanCover = "";
+export function pesanCoverTerakhir(): string {
+  return _pesanCover;
+}
 async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: number, opts?: { tanpaAI?: boolean }): Promise<MediaAsset | undefined> {
   const st = useEditor.getState();
   if (st.cover.bgStyle !== "hitam" && (!sourceAsset || sourceAsset.type !== "video")) return undefined;
@@ -892,6 +899,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
   // memaksakan judul sendiri lewat prompt manual: judul "...".
   const title = bersihkanJudul(sourceAsset?.name.replace(/\.[^.]+$/, "") || st.texts.title || "Video");
   const { width, height } = st.project;
+  _pesanCover = ""; // v1.2.14: reset — pesan darurat hanya utk kondisi panggilan ini
 
   // Latar hitam polos — pilihan pengguna, tanpa adegan video
   if (st.cover.bgStyle === "hitam") {
@@ -940,6 +948,26 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
   const artAsli = st.cover.posterArtMode === "asli" || st.cover.posterArtMode === "aslihitam";
   const tanpaJudul = (st.cover.posterTextIsi ?? "judul") === "part";
   if (posterOn) {
+    // v1.2.14: FRAME GAGAL DIAMBIL → POSTER AI TETAP DIBUAT (txt2img) — permintaan
+    // pengguna: "tidak ada poster yg dibuat hanya blank layar kosong saja". Dulu
+    // grabFrame gagal (decoder sibuk saat render paralel) → Hollywood LANGSUNG
+    // gradasi polos. Kini AI tetap dipanggil DENGAN PROMPT SAJA (frameUrl kosong
+    // sah — pola bgOnly) → poster Hollywood selalu ada, bukan layar kosong.
+    if (!frameUrl && !opts?.tanpaAI) {
+      const textFreeNf = (st.cover.posterTextMode ?? "app") === "app";
+      const promptNf = buildPosterPrompt(st.cover.posterPrompt, title, textFreeNf);
+      const aiUrlNf = await aiPosterizeDataURL("", promptNf, width > height ? "1344x768" : "768x1344", 180000, { judul: title });
+      if (aiUrlNf) {
+        if (textFreeNf && !tanpaJudul && !jalurPosterAI().includes("mivo")) {
+          const imgNf = await loadImage(aiUrlNf).catch(() => null);
+          if (imgNf) {
+            const composedNf = renderPosterTextDataURL({ img: imgNf, title, posterTplId: resolvePosterTemplateId(st.cover, title), frame: st.cover.frameStyle }, width, height);
+            if (composedNf) return { id: uid("as"), name: `Cover AI - ${title}`, type: "image", url: composedNf, duration: 0, width, height, aiMade: true };
+          }
+        }
+        return { id: uid("as"), name: `Cover AI - ${title}`, type: "image", url: aiUrlNf, duration: 0, width, height, aiMade: true };
+      }
+    }
     if (frameUrl) {
       // v1.0.54: POSTER KISAH — adegan film BARU digarap dari judul video (ala
       // gpt-image-2.5-flare): frame dikirim sbg referensi tokoh (img2img Mage/Z.ai
@@ -1052,12 +1080,16 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
       }
     }
     // tanpa frame sama sekali → gradasi gelap sebagai dasar (aiMade=false → overlay judul aktif)
+    // v1.2.14: jalur darurat TERAKHIR — catat sebabnya agar tampil di baris video
+    _pesanCover = "Frame video gagal diambil & AI tidak merespons — poster gradasi darurat digunakan (judul tetap ditulis)";
     const gUrl = renderCoverToDataURL({ img: null, title: "", template: tpl, frame: st.cover.frameStyle }, width, height);
     if (!gUrl) return undefined;
     return { id: uid("as"), name: `Cover - ${title}`, type: "image", url: gUrl, duration: 0, width, height, aiMade: false };
   }
   let img = frameUrl ? await loadImage(frameUrl).catch(() => null) : null;
   if (!img) img = await gradientImage(width, height);
+  // v1.2.14: feed jujur — gradasi darurat (adegan/template) tidak diam-diam
+  if (!frameUrl) _pesanCover = _pesanCover || "Adegan video gagal diambil — cover gradasi darurat digunakan (judul tetap ditulis)";
   if (!img) return undefined;
   // cover dibuat TANPA tulisan (latar saja) — judul/deskripsi/part ditulis oleh
   // clip teks di buildSplitProject agar judul panjang otomatis wrap & tak terpotong
@@ -1515,6 +1547,12 @@ export async function runBatchExport(assetIds: string[]) {
             job.coverAssetId = await tungguPosterAI(job, jid);
           } else {
             job.coverAssetId = await ensureCoverAsset(job.asset, true);
+            // v1.2.14: feed jujur — cover darurat (gradasi) diberi tahu sebabnya
+            const pesanCov = pesanCoverTerakhir();
+            if (pesanCov) {
+              markJob(jid, { label: pesanCov });
+              useEditor.getState().patchExportState({ label: `${job.title} — ${pesanCov}` });
+            }
           }
         }
       }
