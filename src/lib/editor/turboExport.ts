@@ -225,6 +225,110 @@ async function* decodeVideoRange(
   cleanup();
 }
 
+/** v1.2.15: AMBIL SATU FRAME via DECODER TURBO (WebCodecs) — menyelamatkan poster
+ * saat elemen <video> DOM tidak memberi frame: jendela app TERSEMBUNYI/minimized
+ * (requestVideoFrameCallback tak pernah menyala) atau GPU sibuk merender film
+ * lain (posterUrut v1.2.12 — poster kini dibuat SAAT video lain merender).
+ * WebCodecs bekerja tanpa bergantung visibilitas jendela — bukti: mesin Turbo
+ * sendiri merender film penuh saat jendela disembunyikan. makeCoverAsset memakai
+ * ini sebagai fallback grabFrame → poster Template AI & Hollywood tidak pernah
+ * jatuh ke gradasi kosong lagi. Semua kegagalan → null (pemanggil lanjut). */
+export async function frameTurboDataURL(asset: MediaAsset, t: number, maxW = 1280): Promise<string | null> {
+  try {
+    if (typeof document === "undefined") return null;
+    if (typeof VideoDecoder === "undefined" || typeof EncodedVideoChunk === "undefined") return null;
+    if (!asset.file) return null;
+    const { info, file } = await loadMp4(asset);
+    const tr = info.tracks.find((x) => x.kind === "video");
+    if (!tr || !tr.videoMux || !tr.description?.length) return null;
+    const sup = await VideoDecoder.isConfigSupported({
+      codec: tr.codec,
+      description: tr.description as unknown as BufferSource,
+    });
+    if (!sup.supported) return null;
+    const targetUs = Math.round(Math.max(0, t) * 1e6);
+    const pending: VideoFrame[] = [];
+    let err: Error | null = null;
+    const dec = new VideoDecoder({
+      output: (f) => {
+        while (pending.length && pending[0].timestamp < targetUs) pending.shift()!.close();
+        pending.push(f);
+      },
+      error: (e) => {
+        err = e instanceof Error ? e : new Error(String(e));
+      },
+    });
+    dec.configure({
+      codec: tr.codec,
+      description: tr.description as unknown as BufferSource,
+      optimizeForLatency: false,
+    });
+    const cleanup = () => {
+      try {
+        if (dec.state !== "closed") dec.close();
+      } catch {
+        /* abaikan */
+      }
+      for (const f of pending) f.close();
+      pending.length = 0;
+    };
+    try {
+      const samples = tr.samples;
+      let i = keyframeIndexAt(tr, t);
+      let eof = i >= samples.length;
+      const BATCH_BYTES = 2 * 1024 * 1024;
+      const mulai = Date.now();
+      while (Date.now() - mulai < 15000) {
+        if (err) throw err;
+        if (pending.length && pending[0].timestamp >= targetUs) break;
+        if (eof && dec.decodeQueueSize === 0) break;
+        if (!eof && pending.length < 8 && dec.decodeQueueSize < 12) {
+          let bytes = 0;
+          const batch: DemuxSample[] = [];
+          while (i < samples.length && bytes < BATCH_BYTES && batch.length < 512) {
+            batch.push(samples[i]);
+            bytes += samples[i].size;
+            i++;
+          }
+          if (!batch.length) {
+            eof = true;
+          } else {
+            const from = batch[0].offset;
+            const last = batch[batch.length - 1];
+            const buf = new Uint8Array(await file.slice(from, last.offset + last.size).arrayBuffer());
+            for (const s of batch) {
+              dec.decode(
+                new EncodedVideoChunk({
+                  type: s.sync ? "key" : "delta",
+                  timestamp: Math.round(s.cts * 1e6),
+                  data: buf.slice(s.offset - from, s.offset - from + s.size),
+                })
+              );
+            }
+            if (i >= samples.length) eof = true;
+          }
+        } else {
+          await sleep(2);
+        }
+      }
+      const f = pending.find((x) => x.timestamp >= targetUs) || pending[pending.length - 1] || null;
+      if (!f || !f.displayWidth) return null;
+      const scale = Math.min(1, maxW / f.displayWidth);
+      const c = document.createElement("canvas");
+      c.width = Math.max(2, Math.round(f.displayWidth * scale));
+      c.height = Math.max(2, Math.round(f.displayHeight * scale));
+      const ctx = c.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(f, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.92);
+    } finally {
+      cleanup();
+    }
+  } catch {
+    return null;
+  }
+}
+
 // ===== audio: stream-copy AAC =====
 
 /** Salin sampel AAC sumber [srcStart, srcEnd) ke muxer dengan timestamp baru

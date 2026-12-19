@@ -18,8 +18,8 @@ const exp = fs.readFileSync("/home/z/my-project/src/lib/editor/exporter.ts", "ut
 
 console.log("(1) AKAR: frame gagal diambil saat prep bareng render Turbo → dulu gradasi KOSONG (Hollywood bahkan MELEWATI AI):");
 harus(exp.includes("if (posterOn) {") && exp.indexOf("FRAME GAGAL DIAMBIL → POSTER AI TETAP DIBUAT (txt2img)") > exp.indexOf("if (posterOn) {") && exp.indexOf("const aiUrlNf = await aiPosterizeDataURL(\"\", promptNf") > exp.indexOf("if (posterOn) {") && exp.indexOf("const aiUrlNf = await aiPosterizeDataURL(\"\", promptNf") < exp.indexOf("if (frameUrl) {"), "Hollywood: AI txt2img DIPANGGIL BILA FRAME NULL — poster selalu ada, bukan gradasi kosong");
-harus(exp.includes("Frame video gagal diambil & AI tidak merespons — poster gradasi darurat digunakan (judul tetap ditulis)"), "gradasi darurat poster diberi sebab yang jujur (feed jujur)");
-harus(exp.includes("Adegan video gagal diambil — cover gradasi darurat digunakan (judul tetap ditulis)"), "gradasi darurat adegan/template diberi sebab yang jujur");
+harus(exp.includes("poster gradasi darurat dipakai (bukan gagal — render tetap lanjut, judul tetap ditulis)"), "gradasi darurat poster diberi sebab yang jujur & tak fatal (v1.2.15)");
+harus(exp.includes("cover gradasi darurat dipakai (bukan gagal — render tetap lanjut)"), "gradasi darurat adegan/template diberi sebab yang jujur & tak fatal (v1.2.15)");
 harus(exp.includes("let _pesanCover = \"\";") && exp.includes("export function pesanCoverTerakhir()"), "pesanCoverTerakhir diekspor (status darurat terlacak)");
 harus(exp.includes("const pesanCov = pesanCoverTerakhir();") && exp.includes("markJob(jid, { label: pesanCov })"), "prepJob menampilkan sebab di baris video");
 

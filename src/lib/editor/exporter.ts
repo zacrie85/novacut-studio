@@ -21,7 +21,7 @@ import { analisaFilmAi } from "./smartCrop/runAnalysis";
 import { posisiPartEfektif } from "./textStyle";
 import { dimsFor, useEditor, totalDuration } from "./store";
 import { transcribeAsset, type SubSegment } from "./subtitles";
-import { audioCopyAllowed, exportSegmentTurbo, releaseTurboParse, turboEligible } from "./turboExport";
+import { audioCopyAllowed, exportSegmentTurbo, frameTurboDataURL, releaseTurboParse, turboEligible } from "./turboExport";
 import { isCompositeFrame } from "./titleFrames";
 import type { BatchJobView, Clip, CoverConfig, CoverFrameStyle, MediaAsset, Track } from "./types";
 import { ensureWatermark } from "./watermark";
@@ -938,6 +938,20 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
       if (frameUrl) break;
     }
   }
+  // v1.2.15: FALLBACK DECODER TURBO (WebCodecs) — elemen <video> DOM sering TIDAK
+  // memberi frame saat jendela app tersembunyi/minimized (requestVideoFrameCallback
+  // tak menyala) atau GPU sibuk merender film lain (posterUrut v1.2.12 — poster
+  // dibuat DI TENGAH batch) → dulu poster jatuh ke gradasi KOSONG (bug "blank
+  // layar kosong" yang terbaca sbg "error" oleh pengguna). WebCodecs bekerja
+  // tanpa tergantung visibilitas jendela → frame poster SELALU terambil bila
+  // video mp4 (bukti: mesin Turbo sendiri merender saat jendela disembunyikan).
+  if (!frameUrl && sourceAsset && sourceAsset.type === "video") {
+    for (const f of [0.3, 0.62, 0.15, 0.85]) {
+      const t = range.lo + (range.hi - range.lo) * f;
+      frameUrl = await frameTurboDataURL(sourceAsset, Math.max(0, Math.min(t, dur - 0.2)), 1280);
+      if (frameUrl) break;
+    }
+  }
   const tpl = aiRecommendTemplates(title, brightness, 1)[0] ?? COVER_TEMPLATES[0];
   const posterOn = st.cover.bgStyle === "poster";
   // v1.0.49: mode "asli" — adegan video ASLI langsung jadi dasar poster (grade
@@ -956,7 +970,10 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
     if (!frameUrl && !opts?.tanpaAI) {
       const textFreeNf = (st.cover.posterTextMode ?? "app") === "app";
       const promptNf = buildPosterPrompt(st.cover.posterPrompt, title, textFreeNf);
-      const aiUrlNf = await aiPosterizeDataURL("", promptNf, width > height ? "1344x768" : "768x1344", 180000, { judul: title });
+      // v1.2.15: WAJIB { direct: true } — tanpa flag ini Cloudflare masuk jalur
+      // normal describe/edit yang butuh FRAME → describe("") throw → fallback
+      // mati (poster tetap gradasi kosong). direct = txt2img langsung (terbukti).
+      const aiUrlNf = await aiPosterizeDataURL("", promptNf, width > height ? "1344x768" : "768x1344", 180000, { direct: true, judul: title });
       if (aiUrlNf) {
         if (textFreeNf && !tanpaJudul && !jalurPosterAI().includes("mivo")) {
           const imgNf = await loadImage(aiUrlNf).catch(() => null);
@@ -1081,7 +1098,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
     }
     // tanpa frame sama sekali → gradasi gelap sebagai dasar (aiMade=false → overlay judul aktif)
     // v1.2.14: jalur darurat TERAKHIR — catat sebabnya agar tampil di baris video
-    _pesanCover = "Frame video gagal diambil & AI tidak merespons — poster gradasi darurat digunakan (judul tetap ditulis)";
+    _pesanCover = "Frame & AI tak tersedia — poster gradasi darurat dipakai (bukan gagal — render tetap lanjut, judul tetap ditulis)";
     const gUrl = renderCoverToDataURL({ img: null, title: "", template: tpl, frame: st.cover.frameStyle }, width, height);
     if (!gUrl) return undefined;
     return { id: uid("as"), name: `Cover - ${title}`, type: "image", url: gUrl, duration: 0, width, height, aiMade: false };
@@ -1089,7 +1106,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
   let img = frameUrl ? await loadImage(frameUrl).catch(() => null) : null;
   if (!img) img = await gradientImage(width, height);
   // v1.2.14: feed jujur — gradasi darurat (adegan/template) tidak diam-diam
-  if (!frameUrl) _pesanCover = _pesanCover || "Adegan video gagal diambil — cover gradasi darurat digunakan (judul tetap ditulis)";
+  if (!frameUrl) _pesanCover = _pesanCover || "Adegan video tak terbaca — cover gradasi darurat dipakai (bukan gagal — render tetap lanjut)";
   if (!img) return undefined;
   // cover dibuat TANPA tulisan (latar saja) — judul/deskripsi/part ditulis oleh
   // clip teks di buildSplitProject agar judul panjang otomatis wrap & tak terpotong
