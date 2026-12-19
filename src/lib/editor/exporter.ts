@@ -888,6 +888,39 @@ let _pesanCover = "";
 export function pesanCoverTerakhir(): string {
   return _pesanCover;
 }
+/** v1.2.16: RACE DENGAN BATAS KERAS — `p` tetap berjalan di belakang, tapi pemanggil
+ * TIDAK PERNAH menunggu lebih dari `ms`. Tak pernah melempar (gagal/lewat → null). */
+async function denganBatas<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      p.catch(() => null as T | null),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/** v1.2.16: COVER DARURAT LOKAL — gradasi gelap + bingkai TANPA AI/tanpa decoder/
+ * tanpa menyentuh video (<1 dtk, praktis tak bisa gagal) — dipakai bila persiapan
+ * cover lewat batas keras 8 mnt. aiMade=false → mesin render menulis judul overlay. */
+async function coverDaruratLokal(): Promise<string | undefined> {
+  try {
+    const st = useEditor.getState();
+    const { width, height } = st.project;
+    const url = renderCoverToDataURL({ img: null, title: "", template: COVER_TEMPLATES[0], frame: st.cover.frameStyle }, width, height);
+    if (!url) return undefined;
+    const aset: MediaAsset = { id: uid("as"), name: "Cover darurat (lokal)", type: "image", url, duration: 0, width, height, aiMade: false };
+    useEditor.getState().addAsset(aset);
+    return aset.id;
+  } catch {
+    return undefined;
+  }
+}
+
 async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: number, opts?: { tanpaAI?: boolean }): Promise<MediaAsset | undefined> {
   const st = useEditor.getState();
   if (st.cover.bgStyle !== "hitam" && (!sourceAsset || sourceAsset.type !== "video")) return undefined;
@@ -946,9 +979,12 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
   // tanpa tergantung visibilitas jendela → frame poster SELALU terambil bila
   // video mp4 (bukti: mesin Turbo sendiri merender saat jendela disembunyikan).
   if (!frameUrl && sourceAsset && sourceAsset.type === "video") {
-    for (const f of [0.3, 0.62, 0.15, 0.85]) {
+    // v1.2.16: BATAS KERAS 8 dtk/kandidat (denganBatas) + 2 kandidat saja — decoder
+    // Turbo TIDAK PERNAH boleh menahan persiapan (dulu 4×15 dtk = 60 dtk + parse
+    // MP4 per film → persiapan memuai → batch "tidak selesai-selesai / error").
+    for (const f of [0.35, 0.7]) {
       const t = range.lo + (range.hi - range.lo) * f;
-      frameUrl = await frameTurboDataURL(sourceAsset, Math.max(0, Math.min(t, dur - 0.2)), 1280);
+      frameUrl = await denganBatas(frameTurboDataURL(sourceAsset, Math.max(0, Math.min(t, dur - 0.2)), 1280), 8000);
       if (frameUrl) break;
     }
   }
@@ -973,7 +1009,9 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
       // v1.2.15: WAJIB { direct: true } — tanpa flag ini Cloudflare masuk jalur
       // normal describe/edit yang butuh FRAME → describe("") throw → fallback
       // mati (poster tetap gradasi kosong). direct = txt2img langsung (terbukti).
-      const aiUrlNf = await aiPosterizeDataURL("", promptNf, width > height ? "1344x768" : "768x1344", 180000, { direct: true, judul: title });
+      // v1.2.16: batas 180 → 60 dtk — AI frameless tak boleh memuai persiapan;
+      // lewat → gradasi darurat (bukan menunggu, batch tetap jalan).
+      const aiUrlNf = await aiPosterizeDataURL("", promptNf, width > height ? "1344x768" : "768x1344", 60000, { direct: true, judul: title });
       if (aiUrlNf) {
         if (textFreeNf && !tanpaJudul && !jalurPosterAI().includes("mivo")) {
           const imgNf = await loadImage(aiUrlNf).catch(() => null);
@@ -1098,7 +1136,10 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
     }
     // tanpa frame sama sekali → gradasi gelap sebagai dasar (aiMade=false → overlay judul aktif)
     // v1.2.14: jalur darurat TERAKHIR — catat sebabnya agar tampil di baris video
-    _pesanCover = "Frame & AI tak tersedia — poster gradasi darurat dipakai (bukan gagal — render tetap lanjut, judul tetap ditulis)";
+    // v1.2.16: label membawa SEBAB AI apa adanya (diagnostik) — bila masih error,
+    // pengguna bisa langsung mengirim teks sebabnya ke pengembang
+    const sebabAI = kesalahanPosterAI().replace(/\s+/g, " ").trim().slice(0, 120);
+    _pesanCover = "Frame & AI tak tersedia" + (sebabAI ? ` — sebab AI: ${sebabAI}` : "") + " — poster gradasi darurat dipakai (bukan gagal — render tetap lanjut, judul tetap ditulis)";
     const gUrl = renderCoverToDataURL({ img: null, title: "", template: tpl, frame: st.cover.frameStyle }, width, height);
     if (!gUrl) return undefined;
     return { id: uid("as"), name: `Cover - ${title}`, type: "image", url: gUrl, duration: 0, width, height, aiMade: false };
@@ -1563,12 +1604,23 @@ export async function runBatchExport(assetIds: string[]) {
           if (mivoUrut && useEditor.getState().cover.bgStyle === "poster") {
             job.coverAssetId = await tungguPosterAI(job, jid);
           } else {
-            job.coverAssetId = await ensureCoverAsset(job.asset, true);
-            // v1.2.14: feed jujur — cover darurat (gradasi) diberi tahu sebabnya
-            const pesanCov = pesanCoverTerakhir();
-            if (pesanCov) {
-              markJob(jid, { label: pesanCov });
-              useEditor.getState().patchExportState({ label: `${job.title} — ${pesanCov}` });
+            // v1.2.16: BATAS KERAS persiapan cover 8 mnt — poster TIDAK PERNAH
+            // boleh menahan batch: lewat → cover darurat LOKAL dibuat seketika
+            // (<1 dtk, tanpa AI/decoder) → film TETAP dirender dgn cover + judul
+            // overlay (poster AI yang bagus dicoba lagi di export berikutnya).
+            const covId = await denganBatas(ensureCoverAsset(job.asset, true), 8 * 60 * 1000);
+            if (covId === null) {
+              job.coverAssetId = await coverDaruratLokal();
+              markJob(jid, { label: "Persiapan cover lewat 8 mnt — cover darurat lokal dipakai (bukan gagal — render tetap lanjut)" });
+              useEditor.getState().patchExportState({ label: `${job.title} — persiapan cover lewat 8 mnt — cover darurat lokal (render tetap lanjut)` });
+            } else {
+              job.coverAssetId = covId ?? undefined;
+              // v1.2.14: feed jujur — cover darurat (gradasi) diberi tahu sebabnya
+              const pesanCov = pesanCoverTerakhir();
+              if (pesanCov) {
+                markJob(jid, { label: pesanCov });
+                useEditor.getState().patchExportState({ label: `${job.title} — ${pesanCov}` });
+              }
             }
           }
         }

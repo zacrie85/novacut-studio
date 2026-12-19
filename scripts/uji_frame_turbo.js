@@ -29,7 +29,7 @@ harus((turbo.match(/const cleanup = \(\) => \{/g) || []).length >= 2 && turbo.in
 console.log("(2) exporter.ts (makeCoverAsset) — fallback dipasang SETELAH grabFrame, SEBELUM jalur poster/AI:");
 harus(exp.includes("frameTurboDataURL") && exp.includes('from "./turboExport";'), "exporter.ts meng-import frameTurboDataURL dari turboExport");
 const iGrab = exp.indexOf("frameUrl = await grabFrame(sourceAsset!.url");
-const iTurbo = exp.indexOf("frameUrl = await frameTurboDataURL(sourceAsset");
+const iTurbo = exp.indexOf("denganBatas(frameTurboDataURL(sourceAsset");
 const iPoster = exp.indexOf("const posterOn = st.cover.bgStyle");
 harus(iGrab >= 0 && iTurbo > iGrab && iPoster > iTurbo, "urutan: grabFrame DOM → frameTurboDataURL → jalur poster");
 harus(exp.includes("FALLBACK DECODER TURBO (WebCodecs)") && exp.includes('sourceAsset.type === "video"'), "fallback hanya utk video, dgn penjelasan v1.2.15");
