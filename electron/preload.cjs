@@ -68,6 +68,9 @@ contextBridge.exposeInMainWorld("novacutAI", {
   openMivoFolder: () => ipcRenderer.invoke("mivo:open-folder"),
   openMivoStudio: () => ipcRenderer.invoke("app:open-url", { url: "https://www.mivo.com/generate/studio" }),
   mivoStudioOpen: (model) => ipcRenderer.invoke("mivo:studio-open", { model }),
+  // v1.2.13: bersihkan sesi login Studio Mivo (partisi persist:mivo) — lepas
+  // tautan akun Google/email lama → bisa login akun baru (tersimpan otomatis)
+  clearMivoSession: () => ipcRenderer.invoke("mivo:clear-session"),
   onMivoStudioStatus: (cb) => {
     ipcRenderer.on("mivo:studio-status", (_e, d) => cb?.(d));
   },

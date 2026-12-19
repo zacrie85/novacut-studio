@@ -1,7 +1,7 @@
 // NOVACUT Studio - Electron main process
 // Menyajikan build statis (folder out/) lewat HTTP lokal lalu membukanya di window.
 
-const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, shell, clipboard, nativeImage } = require("electron");
+const { app, BrowserWindow, Menu, Notification, dialog, ipcMain, shell, clipboard, nativeImage, session } = require("electron");
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -1518,6 +1518,33 @@ function registerFSIpc() {
     }
   };
   ipcMain.handle("mivo:studio-open", (_e, payload) => bukaStudioMivo(payload?.model ? String(payload.model) : "", "", ""));
+  // ===== v1.2.13: LEPAS TAUTAN AKUN MIVO (bersihkan sesi login) =====
+  // Permintaan pengguna: pada opsi "🌐 Studio Mivo dalam app (login tersimpan)"
+  // sediakan tombol clear cache — akun Google/email yang sudah tertaut bisa
+  // DILEPAS dan diganti akun baru. Login memang tersimpan otomatis (partisi
+  // persist:mivo, cukup sekali) — dulu TIDAK ADA cara melepasnya, akun lama
+  // terpakai selamanya. Kini sesi dibersihkan total: cookie + localStorage +
+  // IndexedDB + service worker + cache → Studio Mivo berikutnya = halaman
+  // login BERSIH → login akun baru tersimpan otomatis lagi (pola lama utuh).
+  ipcMain.handle("mivo:clear-session", async () => {
+    try {
+      const sesi = session.fromPartition("persist:mivo");
+      await sesi.clearStorageData({
+        storages: ["cookies", "localstorage", "indexdb", "serviceworkers", "cachestorage", "filesystem"],
+      });
+      await sesi.clearCache();
+      // tutup Studio Mivo yang terbuka — dibuka lagi = halaman login bersih
+      if (mivoStudioWin && !mivoStudioWin.isDestroyed()) {
+        try {
+          mivoStudioWin.close();
+        } catch {}
+      }
+      statusMivo("🔑 Sesi Mivo dibersihkan — akun sebelumnya DILEPAS. Buka 🌐 Studio Mivo dalam app lagi lalu login dengan akun Google/email BARU (login baru tersimpan otomatis seperti sebelumnya).", true);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err).slice(0, 160) };
+    }
+  });
   // ===== v1.1.8: JEMBATAN MAGE WEB — mage.space via browser dalam app =====
   // Permintaan pengguna: "buatkan browser tersendiri untuk menu Mage agar bisa
   // mengakses web mage.space" seperti Mivo (QRIS · semi-otomatis). Alasannya kuat:

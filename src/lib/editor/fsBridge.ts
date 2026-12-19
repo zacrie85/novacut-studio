@@ -70,6 +70,9 @@ interface NovacutAI {
   mivoBridgeStart?: (image: string, prompt: string, size: string, model?: string) => Promise<{ ok: boolean; id?: string; dir?: string; prompt?: string; error?: string }>;
   mivoBridgePoll?: (id: string) => Promise<{ done: boolean; image?: string; error?: string }>;
   mivoStudioOpen?: (model?: string) => Promise<{ ok: boolean; error?: string }>;
+  /** v1.2.13: bersihkan sesi login Studio Mivo (partisi persist:mivo) — lepas
+   * tautan akun Google/email lama → bisa login akun baru (tersimpan otomatis) */
+  clearMivoSession?: () => Promise<{ ok: boolean; error?: string }>;
   onMivoStudioStatus?: (cb: (d: { pesan: string; ok?: boolean; t?: number }) => void) => void;
   openMivoFolder?: () => Promise<{ ok: boolean; dir?: string; error?: string }>;
   openMivoStudio?: () => Promise<{ ok: boolean; error?: string }>;

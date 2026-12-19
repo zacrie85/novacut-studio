@@ -426,6 +426,18 @@ export default function AIKeyCard() {
                 🌐 Studio Mivo dalam app (login tersimpan)
               </button>
               <button
+                onClick={() => {
+                  if (!window.novacutAI?.clearMivoSession) return;
+                  if (!confirm("Lepas tautan akun Mivo?\n\nSesi login Studio Mivo dalam app dibersihkan: akun Google/email yang sekarang tertaut DILEPAS. Setelah ini buka lagi 🌐 Studio Mivo dalam app lalu login dengan akun BARU — login baru tersimpan otomatis seperti sebelumnya.\n\nLanjutkan?")) return;
+                  void window.novacutAI.clearMivoSession().then((r) => {
+                    if (r && !r.ok) setStatusMivo((prev) => [`⚠ Gagal membersihkan sesi: ${r.error || "tak diketahui"}`, ...prev].slice(0, 6));
+                  });
+                }}
+                className="rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-1 text-[10px] font-semibold text-amber-100 transition hover:border-amber-400"
+              >
+                🔑 Lepas tautan akun (bersihkan sesi login)
+              </button>
+              <button
                 onClick={() => void window.novacutAI?.openMivoFolder?.()}
                 className="rounded-md border border-lime-500/40 bg-lime-500/10 px-2 py-1 text-[10px] font-semibold text-lime-100 transition hover:border-lime-400"
               >
