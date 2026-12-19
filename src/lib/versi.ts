@@ -4,5 +4,5 @@
 // mana yang sedang dijalankan.
 import pkg from "../../package.json";
 
-export const VERSI = "1.2.13";
+export const VERSI = "1.2.14";
 export const VERSI_LABEL = `v${pkg.version}`;
