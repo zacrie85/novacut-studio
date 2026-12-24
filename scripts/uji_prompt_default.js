@@ -11,16 +11,16 @@ const harus = (ok, pesan) => {
 const fs = require("fs");
 const cov = fs.readFileSync("/home/z/my-project/src/lib/editor/covers.ts", "utf8");
 
-console.log("(1) POSTER_PROMPT_DEFAULT — teks persis permintaan pengguna:");
+console.log("(1) POSTER_PROMPT_DEFAULT — teks persis permintaan pengguna (HANYA ini yang berubah; Mivo tidak disentuh):");
 harus(cov.includes('menggunakan \\"font cinematik 3d\\" dengan frame di sekeliling poster, untuk background nya berikan efek sesuai dengan tema judul posternya dan efek bokeh'), "teks default = permintaan pengguna (font cinematik 3d, frame sekeliling, tema judul, bokeh)");
 harus(!cov.includes("BUAT POSTER FOTOREALISTIS DARI ADEGAN"), "teks lama HILANG");
 harus(cov.includes('const dasar = (custom || "").trim() || POSTER_PROMPT_DEFAULT;'), "kolom prompt kosong → default terpakai (logika buildPosterPrompt utuh)");
 
-console.log("(2) Jalur Mivo (promptPosterBridges) — prompt baru + judul otomatis + ekor fotoreal:");
-harus(cov.includes('buat poster untuk promosi film dari gambar ini dengan judul "${judulBersih}" dengan gambar orang sungguhan dan gabungan tulisan huruf besar dan kecil menggunakan "font cinematik 3d", dengan frame di sekeliling poster, untuk background nya berikan efek sesuai dengan tema judul posternya dan efek bokeh${ekorFotoreal}'), "prompt Mivo baru (judul tetap disematkan otomatis)");
+console.log("(2) TEMPLATE MIVO TERKUNCI — TIDAK diubah sedikitpun (permintaan tegas pengguna v1.2.17):");
 const blokBridge = cov.slice(cov.indexOf("const promptPosterBridges"), cov.indexOf("const promptMageKhusus"));
-harus(!blokBridge.includes("buat gambar ini menjadi sebuah poster untuk film dengan judul"), "template Mivo lama HILANG (bridge Mage = menu lain, sah tetap utuh)");
-harus(cov.includes('const ekorFotoreal = " The result must look like a REAL PHOTOGRAPH (photorealistic)'), "ekor fotoreal dipertahankan (hasil tetap foto asli)");
+harus(blokBridge.includes('buat gambar ini menjadi sebuah poster untuk film dengan judul "${judulBersih}" dengan huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh${ekorFotoreal}'), "template Mivo PERSIS teks v1.0.61 (judul otomatis + huruf besar-kecil estetik + background cerah Estetik cinematik bokeh + ekor fotoreal)");
+harus(!blokBridge.includes("font cinematik 3d"), "teks prompt baru TIDAK masuk ke jalur Mivo (hanya default Hollywood)");
+harus(cov.includes('const ekorFotoreal = " The result must look like a REAL PHOTOGRAPH (photorealistic)'), "ekor fotoreal Mivo tetap ada");
 
 console.log("(3) UI — placeholder dua panel ikut konstanta (ganti sekali, berlaku semua):");
 harus(fs.readFileSync("/home/z/my-project/src/components/editor/SimpleMode.tsx", "utf8").includes("placeholder={POSTER_PROMPT_DEFAULT"), "SimpleMode: placeholder dari POSTER_PROMPT_DEFAULT");

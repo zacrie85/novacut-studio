@@ -1170,10 +1170,12 @@ export function bersihkanJudul(s: string): string {
  * pengguna). Dulu: "2-3 karakter berhadapan + background kolosal + frame
  * futuristik" → model mengarang komposisi baru & bergeser ke kartun/ilustrasi.
  * Kini: fotorealistis, orang asli dari adegan video, AI hanya menyentuh gaya. */
-// v1.2.17: prompt DEFAULT ganti sesuai permintaan pengguna (menu Poster Hollywood
-// (AI) — Mivo QRIS semi otomatis): orang sungguhan + tulisan huruf besar-kecil
-// dgn "font cinematik 3d" + frame di sekeliling poster + background sesuai tema
+// v1.2.17: HANYA prompt DEFAULT yang diganti sesuai permintaan pengguna (kolom
+// prompt Poster Hollywood (AI)): orang sungguhan + tulisan huruf besar-kecil dgn
+// "font cinematik 3d" + frame di sekeliling poster + background sesuai tema
 // judul + efek bokeh. Placeholder UI (SimpleMode & CoverPanel) ikut otomatis.
+// CATATAN: TEMPLATE jembatan Mivo TIDAK diubah sedikitpun — tetap
+// terkunci PERSIS teks v1.0.61 (permintaan tegas pengguna).
 export const POSTER_PROMPT_DEFAULT =
   "buat poster untuk promosi film DARI GAMBAR INI dengan gambar orang sungguhan dan gabungan tulisan huruf besar dan kecil menggunakan \"font cinematik 3d\" dengan frame di sekeliling poster, untuk background nya berikan efek sesuai dengan tema judul posternya dan efek bokeh";
 
@@ -1573,7 +1575,7 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
     const ekorFotoreal = " The result must look like a REAL PHOTOGRAPH (photorealistic) — no cartoon, no anime, no illustration, no 3D render.";
     const judulBersih = opts?.judul ? String(opts.judul).replace(/["\\]/g, "").trim().slice(0, 300) : "";
     const promptPosterBridges = judulBersih
-      ? `buat poster untuk promosi film dari gambar ini dengan judul "${judulBersih}" dengan gambar orang sungguhan dan gabungan tulisan huruf besar dan kecil menggunakan "font cinematik 3d", dengan frame di sekeliling poster, untuk background nya berikan efek sesuai dengan tema judul posternya dan efek bokeh${ekorFotoreal}`
+      ? `buat gambar ini menjadi sebuah poster untuk film dengan judul "${judulBersih}" dengan huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh${ekorFotoreal}`
       : prompt;
     const promptMageKhusus = judulBersih
       ? `buat gambar ini menjadi sebuah poster untuk film dengan judul "${judulBersih}" untuk tulisan judulnya buat kombinasi huruf besar dan kecil yang estetik dan dengan background cerah Estetik cinematik bokeh`
