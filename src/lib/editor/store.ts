@@ -141,7 +141,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   // — nilai final tetap dari loadTextStyle() saat app dibuka (localStorage)
   texts: { title: "", description: "", labelStyle: "Part", parts: 5, fontAuto: "display", titleSize: 0.02, descSize: 0.01, partSize: 0.02 },
   textPreview: true,
-  cover: { frameTime: 0, templateId: "impact--cyber", duration: 3, useAI: true, mode: "auto" as const, bgStyle: "adegan" as const, bgScope: "sama" as const, frameStyle: "none" as const, posterPrompt: "", coverAIError: "" },
+  cover: { frameTime: 0, templateId: "impact--cyber", duration: 3, useAI: true, mode: "auto" as const, bgStyle: "adegan" as const, bgScope: "sama" as const, frameStyle: "none" as const, posterPrompt: "", posterSumber: undefined as "default" | "baru" | undefined, coverAIError: "" },
   exportSettings: {
     mode: "split",
     splitBy: "duration",

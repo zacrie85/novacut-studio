@@ -1179,6 +1179,22 @@ export function bersihkanJudul(s: string): string {
 export const POSTER_PROMPT_DEFAULT =
   "buat poster untuk promosi film DARI GAMBAR INI dengan gambar orang sungguhan dan gabungan tulisan huruf besar dan kecil menggunakan \"font cinematik 3d\" dengan frame di sekeliling poster, untuk background nya berikan efek sesuai dengan tema judul posternya dan efek bokeh";
 
+/** v1.2.18: DUA BOX PROMPT + CEKLIS DEFAULT (permintaan pengguna) — Box 1 =
+ * prompt DEFAULT terkunci (POSTER_PROMPT_DEFAULT); Box 2 = prompt baru pengguna
+ * (disimpan di posterPrompt). Ceklis (posterSumber) menentukan box mana yang
+ * jadi default saat render poster Hollywood (AI). Template jembatan Mivo tetap
+ * TERKUNCI teks v1.0.61 — tidak tersentuh fitur ini. */
+export function sumberPosterAktif(cover: { posterSumber?: "default" | "baru"; posterPrompt?: string }): "default" | "baru" {
+  return cover.posterSumber ?? ((cover.posterPrompt ?? "").trim() ? "baru" : "default");
+}
+
+/** custom utk buildPosterPrompt sesuai ceklis: "default" → "" (jatuh ke default
+ * terkunci); "baru" → teks Box 2. Pengguna lama tanpa setelan: teks lama tetap
+ * dipakai (kompatibel penuh), kosong → default terkunci. */
+export function promptPosterKustom(cover: { posterSumber?: "default" | "baru"; posterPrompt?: string }): string {
+  return sumberPosterAktif(cover) === "baru" ? (cover.posterPrompt ?? "") : "";
+}
+
 /** Rakit prompt final: prompt manual pengguna ATAU default + judul video, lalu
  * tambahkan ATURAN MARGIN (semua tulisan di dalam area gambar — tidak terpotong tepi).
  * v1.0.41: NAMA VIDEO SELALU JADI JUDUL POSTER — judul ikut disisipkan walau

@@ -14,7 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useEditor } from "@/lib/editor/store";
 import { fmtEta, fmtSize, fmtTime, POSTER_TEMPLATES } from "@/lib/editor/constants";
-import { bersihkanJudul, COVER_FRAMES, jalurPosterAI, alasanJalurPosterAI, kesalahanPosterAI, POSTER_PROMPT_DEFAULT, providerPosterMivo } from "@/lib/editor/covers";
+import { bersihkanJudul, COVER_FRAMES, jalurPosterAI, alasanJalurPosterAI, kesalahanPosterAI, POSTER_PROMPT_DEFAULT, providerPosterMivo, sumberPosterAktif } from "@/lib/editor/covers";
 import AIKeyCard from "./AIKeyCard";
 import { ensureCoverAsset, regenAllCoverPrompts, regenCoverWithFrame, runBatchExport, triggerDownload, batchSkipCurrentVideo, batchStopRender } from "@/lib/editor/exporter";
 import type { CoverConfig, CoverFrameStyle } from "@/lib/editor/types";
@@ -446,26 +446,38 @@ export function SimpleMode() {
                       {cover.bgStyle === "poster" && (
                         <div className="space-y-1.5">
                           {/* PROMPT AI — kosong = prompt default; diisi = prompt manual pengguna */}
-                          <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Prompt Poster AI</div>
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Prompt Poster AI — 2 BOX, CEKLIS = DEFAULT</div>
+
+                            <div className={`rounded-md border px-2 py-1.5 ${sumberPosterAktif(cover) === "default" ? "border-amber-500/60 bg-amber-500/[0.08]" : "border-white/10 bg-white/[0.03]"}`}>
+                              <label className="flex cursor-pointer items-center gap-1.5">
+                                <input type="checkbox" checked={sumberPosterAktif(cover) === "default"} onChange={() => useEditor.getState().setCover({ posterSumber: "default" })} className="h-3 w-3 shrink-0 accent-amber-500" aria-label="Ceklis Box 1 sebagai default" />
+                              <span className="text-[11px] font-bold text-amber-300">BOX 1 — PROMPT DEFAULT (TERKUNCI)</span>
+                              </label>
+                              <textarea readOnly value={POSTER_PROMPT_DEFAULT} rows={4} className="mt-1 w-full resize-none rounded border border-white/5 bg-black/20 px-2 py-1.5 text-[11px] leading-relaxed text-gray-400" aria-label="Box 1: prompt default terkunci (tidak bisa diedit)" />
+                            </div>
+                          <label className="flex cursor-pointer items-center gap-1.5">
+                            <input type="checkbox" checked={sumberPosterAktif(cover) === "baru"} onChange={() => useEditor.getState().setCover({ posterSumber: "baru" })} className="h-3 w-3 shrink-0 accent-blue-400" aria-label="Ceklis Box 2 sebagai default" />
+                          <span className="text-[11px] font-bold text-blue-300">BOX 2 — PROMPT BARU KAMU</span>
+                          </label>
                           <textarea
                             value={cover.posterPrompt ?? ""}
                             onChange={(e) => useEditor.getState().setCover({ posterPrompt: e.target.value })}
-                            placeholder={POSTER_PROMPT_DEFAULT + ' dengan menggunakan judul video sebagai judul di poster'}
+                            placeholder="Tulis prompt baru di sini, lalu CEKLIS BOX 2 di atas — contoh: buat poster untuk promosi film DARI GAMBAR INI dengan gambar orang sungguhan…"
                             rows={3}
                             className="w-full resize-none rounded-md border border-white/10 bg-white/[0.04] px-2 py-1.5 text-[11px] leading-relaxed text-gray-200 placeholder:text-gray-600 focus:border-amber-500/50 focus:outline-none"
-                            aria-label="Prompt poster AI"
+                            aria-label="Box 2: prompt baru pengguna"
                           />
                           <div className="text-[10px] leading-relaxed text-gray-500">
-                            {cover.posterPrompt?.trim() ? (
+                            {sumberPosterAktif(cover) === "baru" ? (
                               <>
-                                <b className="text-amber-400/90">Prompt manual aktif.</b>{" "}
+                                <b className="text-amber-400/90">Box 2 (prompt baru) aktif.</b>{" "}
                                 <button className="underline hover:text-gray-300" onClick={() => useEditor.getState().setCover({ posterPrompt: "" })}>
                                   kembali ke prompt default
                                 </button>
                               </>
                             ) : (
                               <>
-                                <b className="text-amber-400/90">Prompt default</b> — poster Hollywood modern sinematik, judul video ditulis AI di poster.
+                                <b className="text-amber-400/90">Box 1 (default terkunci) aktif</b> — poster Hollywood modern sinematik, judul video ditulis AI di poster.
                               </>
                             )}{" "}
                             Adegan diambil dari detik 5–30 video, rasio poster mengikuti rasio video (16:9 / 9:16), tulisan selalu dijaga di dalam tepi gambar.

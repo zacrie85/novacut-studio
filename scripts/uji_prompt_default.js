@@ -22,9 +22,9 @@ harus(blokBridge.includes('buat gambar ini menjadi sebuah poster untuk film deng
 harus(!blokBridge.includes("font cinematik 3d"), "teks prompt baru TIDAK masuk ke jalur Mivo (hanya default Hollywood)");
 harus(cov.includes('const ekorFotoreal = " The result must look like a REAL PHOTOGRAPH (photorealistic)'), "ekor fotoreal Mivo tetap ada");
 
-console.log("(3) UI — placeholder dua panel ikut konstanta (ganti sekali, berlaku semua):");
-harus(fs.readFileSync("/home/z/my-project/src/components/editor/SimpleMode.tsx", "utf8").includes("placeholder={POSTER_PROMPT_DEFAULT"), "SimpleMode: placeholder dari POSTER_PROMPT_DEFAULT");
-harus(fs.readFileSync("/home/z/my-project/src/components/editor/panels/CoverPanel.tsx", "utf8").includes("placeholder={POSTER_PROMPT_DEFAULT"), "CoverPanel: placeholder dari POSTER_PROMPT_DEFAULT");
+console.log("(3) UI — Box 1 default terkunci menampilkan POSTER_PROMPT_DEFAULT di dua panel (v1.2.18: 2 box):");
+harus(fs.readFileSync("/home/z/my-project/src/components/editor/SimpleMode.tsx", "utf8").includes("readOnly value={POSTER_PROMPT_DEFAULT}"), "SimpleMode: Box 1 (readonly) menampilkan default");
+harus(fs.readFileSync("/home/z/my-project/src/components/editor/panels/CoverPanel.tsx", "utf8").includes("readOnly value={POSTER_PROMPT_DEFAULT}"), "CoverPanel: Box 1 (readonly) menampilkan default");
 
 console.log("(4) Aturan tambahan tetap menyatu — margin tulisan & judul sebagai judul poster:");
 harus(cov.includes("PENTING: semua tulisan pada poster harus berada di dalam area gambar"), "aturan margin tetap dirakit di buildPosterPrompt");

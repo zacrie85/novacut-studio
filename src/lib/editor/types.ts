@@ -168,6 +168,11 @@ export interface CoverConfig {
   /** v1.0.35: prompt AI poster. Kosong/undefined = prompt default (poster Hollywood modern sinematik
    * dgn judul video di poster). Diisi = prompt manual pengguna (aturan margin teks tetap ditambahkan). */
   posterPrompt?: string;
+  /** v1.2.18: DUA BOX PROMPT + ceklis default (permintaan pengguna) — "default" =
+   * Box 1 (prompt DEFAULT terkunci POSTER_PROMPT_DEFAULT) dipakai; "baru" = Box 2
+   * (teks posterPrompt pengguna) dipakai. undefined (pengguna lama) = kompatibel:
+   * teks lama tetap dipakai, kosong → default terkunci. */
+  posterSumber?: "default" | "baru";
   /** v1.0.35: tulis JUDUL+deskripsi overlay mesin render di bawah poster AI (default MATI karena
    * AI sudah menulis judul di poster). Aktifkan bila prompt manual tidak menambahkan judul. */
   posterTitleOverlay?: boolean;
