@@ -1,5 +1,5 @@
-// Uji v1.2.19 + v1.2.20 — NAMA FILE HASIL EXPORT & SPLIT: "JUDUL N" (tanpa "-",
-// tanpa "bagian") + PANJANG NAMA SAMPAI 150 HURUF (dulu terpotong di 80/48).
+// Uji v1.2.19 + v1.2.20 + v1.2.21 — NAMA FILE HASIL EXPORT & SPLIT: "JUDUL N" (tanpa "-",
+// tanpa "bagian") + PANJANG NAMA SAMPAI 300 HURUF (dulu 48 → 80 → 150 → sekarang 300).
 // Contoh pengguna: judul "DARA MANIS JEMBATAN ANCOL" + 37 bagian →
 //   BARU: "DARA MANIS JEMBATAN ANCOL 1" … "DARA MANIS JEMBATAN ANCOL 37"
 //   (tanpa "-", tanpa kata "bagian", tanpa angka total)
@@ -20,14 +20,14 @@ const epx = baca("src/components/editor/panels/ExportPanel.tsx");
 const cov = baca("src/lib/editor/covers.ts");
 
 console.log("(1) namaFileBersih — judul ASLI dgn spasi, huruf asli, karakter ilegal aman:");
-harus(kon.includes("export function namaFileBersih(s: string, maks = 150): string {"), "namaFileBersih terdefinisi + batas 150 (v1.2.20)");
+harus(kon.includes("export function namaFileBersih(s: string, maks = 300): string {"), "namaFileBersih terdefinisi + batas 300 (v1.2.21)");
 const fnKon = kon.slice(kon.indexOf("export function namaFileBersih"), kon.indexOf("export function partLabel"));
 harus(fnKon.includes('.replace(/[\\\\/:*?"<>|]+/g, " ")'), "karakter ilegal nama file (\\ / : * ? \" < > |) → spasi");
 harus(fnKon.includes('.replace(/[_|]+/g, " ")'), "garis bawah & pipe → spasi");
 harus(fnKon.includes('.replace(/\\s+/g, " ")'), "spasi/tab/newline berurutan dirapatkan satu spasi");
 harus(!fnKon.includes("toLowerCase"), "huruf ASLI dipertahankan (tidak dikecilkan)");
 harus(fnKon.includes('|| "video"'), "judul kosong → fallback 'video'");
-harus(fnKon.includes("maks = 150"), "batas panjang nama 150 huruf (v1.2.20)");
+harus(fnKon.includes("maks = 300"), "batas panjang nama 300 huruf (v1.2.21)");
 harus(fnKon.includes("t.slice(0, maks)"), "pemotongan memakai param maks");
 harus(kon.includes('.slice(0, 48) || "video";'), "slugify (fallback resume lama) tetap 48 — nama lama tetap dikenali");
 
@@ -42,6 +42,8 @@ harus(!exp.includes("const label = partLabel(labelStyle, i + 1, total, true);"),
 console.log("(3) Resume kompatibel — nama BARU dicek dulu, file LAMA tetap dikenali:");
 harus(exp.includes('const nmLama = `${slugify(job.title)}-${slugify(partLabel(pl.labelStyle, i + 1, ranges.length, true))}${ext}`;'), "fallback nama LAMA 'judul-bagian-n-total' ada");
 harus(exp.includes("let pakai = nm;") && exp.includes("if (sz >= 1024) pakai = nmLama;"), "nama lama dipakai hanya bila file lama benar-benar ada");
+harus(exp.includes('const nm150 = `${namaFileBersih(job.title, 150)} ${i + 1}${ext}`;'), "resume cek nama v1.2.20 (judul dipotong 150) — batch antar versi tetap jalan");
+harus(exp.includes("if (sz >= 1024) pakai = nm150;"), "nama v1.2.20 dipakai bila file-nya benar-benar ada");
 harus(exp.includes('const nm80 = `${namaFileBersih(job.title, 80)} ${i + 1}${ext}`;'), "resume cek nama v1.2.19 (judul dipotong 80) — batch antar versi tetap jalan");
 harus(exp.includes("if (sz >= 1024) pakai = nm80;"), "nama v1.2.19 dipakai bila file-nya benar-benar ada");
 harus(exp.includes("name: pakai"), "hasil resume membawa nama file yang benar-benar ada");
@@ -59,7 +61,7 @@ harus((cov.match(/promptPosterBridges/g) || []).length === 2, "promptPosterBridg
 harus(cov.includes("buat poster untuk promosi film DARI GAMBAR INI dengan gambar orang sungguhan"), "prompt default poster v1.2.17 tetap utuh");
 
 console.log("(6) Simulasi — contoh PERSIS pengguna (37 bagian):");
-const namaFileBersih = (s, maks = 150) => {
+const namaFileBersih = (s, maks = 300) => {
   const t = (s || "").replace(/[\\/:*?"<>|]+/g, " ").replace(/[_|]+/g, " ").replace(/\s+/g, " ").trim();
   return t.slice(0, maks).trim() || "video";
 };
@@ -77,8 +79,13 @@ harus(namaFileBersih("") === "video", "judul kosong → 'video'");
 harus(namaFileBersih("DARA  MANIS\tANCOL") === "DARA MANIS ANCOL", "spasi ganda/tab dirapatkan");
 const judul150 = "A".repeat(150);
 const judul200 = "B".repeat(200);
-harus(namaFileBersih(judul150) === judul150, "judul 150 huruf UTUH — tidak terpotong lagi (v1.2.20)");
-harus(namaFileBersih(judul200).length === 150, "judul 200 huruf → memotong di batas 150");
-harus(namaFileBersih(judul200, 80).length === 80, "param maks=80 merekonstruksi nama v1.2.19 (resume kompatibel)");
+const judul300 = "C".repeat(300);
+const judul400 = "D".repeat(400);
+harus(namaFileBersih(judul150) === judul150, "judul 150 huruf UTUH");
+harus(namaFileBersih(judul200) === judul200, "judul 200 huruf UTUH — tidak terpotong lagi (v1.2.21)");
+harus(namaFileBersih(judul300) === judul300, "judul 300 huruf UTUH — batas baru (v1.2.21)");
+harus(namaFileBersih(judul400).length === 300, "judul 400 huruf → memotong di batas 300");
+harus(namaFileBersih(judul400, 150).length === 150, "param maks=150 merekonstruksi nama v1.2.20 (resume kompatibel)");
+harus(namaFileBersih(judul400, 80).length === 80, "param maks=80 merekonstruksi nama v1.2.19 (resume kompatibel)");
 
 console.log(`\n=== ${jumlah} aserti: SEMUA LULUS ✓ ===`);

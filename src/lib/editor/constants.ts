@@ -278,8 +278,11 @@ export function slugify(s: string): string {
  * menurunkan semua ke huruf kecil + tanda hubung). Kosong → "video".
  * v1.2.20: batas panjang 80 → 150 huruf (permintaan pengguna — judul panjang
  * tidak terpotong lagi). Param maks dipakai resume untuk mencocokkan nama
- * v1.2.19 (judul dipotong 80) agar batch lama tetap bisa dilanjutkan. */
-export function namaFileBersih(s: string, maks = 150): string {
+ * v1.2.19 (judul dipotong 80) agar batch lama tetap bisa dilanjutkan.
+ * v1.2.21: batas panjang 150 → 300 huruf (permintaan pengguna). Resume kini
+ * mengecek 4 generasi nama: v1.2.21 (300) → v1.2.20 (150) → v1.2.19 (80) →
+ * lama v≤1.2.18 (48) agar batch versi mana pun tetap bisa dilanjutkan. */
+export function namaFileBersih(s: string, maks = 300): string {
   const t = (s || "")
     .replace(/[\\/:*?"<>|]+/g, " ")
     .replace(/[_|]+/g, " ")
