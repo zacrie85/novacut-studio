@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { fmtSize, fmtTime, partLabel, slugify } from "@/lib/editor/constants";
+import { fmtSize, fmtTime, namaFileBersih, partLabel } from "@/lib/editor/constants";
 import { forgetExportDir, isDesktopFS, loadSavedExportDir, openInFolder, pickExportDir, rememberExportDir } from "@/lib/editor/fsBridge";
 import { totalDuration, useEditor } from "@/lib/editor/store";
 import { VERSI_LABEL } from "@/lib/versi";
@@ -333,7 +333,7 @@ export function ExportPanel() {
               </div>
             ))}
           </div>
-          <div className="text-[10px] text-gray-600">Nama file dari judul: {slugify(texts.title || "proyek")}</div>
+          <div className="text-[10px] text-gray-600">Nama file dari judul: {namaFileBersih(texts.title || "proyek")} 1</div>
         </section>
       )}
 

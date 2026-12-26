@@ -8,7 +8,7 @@
 // Fitur: cover otomatis, teks judul/deskripsi/part, subtitle AI (bahasa Indonesia).
 
 import { bersihkanJudul, grabFrame, aiRecommendTemplates, analyzeVideoFrames, buildBackdropPrompt, buildKisahPrompt, buildPosterPrompt, promptPosterKustom, drawCoverFrame, gradientImage, kesalahanPosterAI, loadImage, plainCoverDataURL, posterKompositCineDataURL, posterFallbackDataURL, posterRetouchLokalDataURL, posterTimeRange, renderCoverToDataURL, renderPosterTextDataURL, thumbnailPartDataURL, aiPosterizeDataURL, resolvePosterTemplateId, jalurPosterAI } from "./covers";
-import { COVER_TEMPLATES, partLabel, slugify, uid } from "./constants";
+import { COVER_TEMPLATES, namaFileBersih, partLabel, slugify, uid } from "./constants";
 import { engine } from "./engine";
 import { adjustRangesToSilence, exportRangeFast, fastSupported, AudioDecodeCache } from "./fastExport";
 import { ensureAppFonts } from "./fonts";
@@ -735,7 +735,7 @@ export async function runExport() {
   const labelStyle = st0.texts?.labelStyle || "Part";
   useEditor.getState().patchExportState({ running: true, progress: 0, results: [], label: "Menyiapkan render..." });
   const snapshot = { clips: st0.clips, tracks: st0.tracks, assets: st0.assets };
-  const baseName = slugify(st0.texts.title || st0.project.name);
+  const baseName = namaFileBersih(st0.texts.title || st0.project.name);
 
   // mesin render: kilat (WebCodecs offscreen) bila tersedia
   const fast = s.engineMode === "fast" ? await fastSupported() : null;
@@ -835,11 +835,10 @@ export async function runExport() {
         // proyek bagian ini selalu dibangun dari timeline ASLI (snapshot)
         const srcState = { ...stNow, clips: snapshot.clips, tracks: snapshot.tracks, assets, cover: { ...stNow.cover, coverAssetId: coverForPart } };
         const proj = buildSplitProject(srcState, i + 1, total, r.start, r.end, { subs: tlSubs, thumbnailAssetId: thSingle?.id });
-        const label = partLabel(labelStyle, i + 1, total, true);
         if (fast) {
           const rs = { clips: proj.clips, tracks: proj.tracks, assets: proj.assets, project: { width: stNow.project.width, height: stNow.project.height } };
           const res = await exportRangeFast({ start: 0, end: proj.duration, rs, onProgress: (p) => useEditor.getState().patchExportState({ progress: (i + p) / total }) });
-          await blobResult(res.blob, `${baseName}-${slugify(label)}${res.ext}`, i + 1, total, proj.duration);
+          await blobResult(res.blob, `${baseName} ${i + 1}${res.ext}`, i + 1, total, proj.duration);
         } else {
           useEditor.setState({ clips: proj.clips, tracks: proj.tracks, assets: proj.assets });
           engine.pause();
@@ -849,7 +848,7 @@ export async function runExport() {
           const blob = await exportRange(0, proj.duration, (p) => {
             useEditor.getState().patchExportState({ progress: (i + p) / total });
           });
-          await blobResult(blob, `${baseName}-${slugify(label)}${fmt.ext}`, i + 1, total, proj.duration);
+          await blobResult(blob, `${baseName} ${i + 1}${fmt.ext}`, i + 1, total, proj.duration);
         }
       }
     }
@@ -1847,16 +1846,25 @@ export async function runBatchExport(assetIds: string[]) {
         // v1.1.0: mode MP3 — nama file yang diperiksa berekstensi .mp3
         const ext = pl.modeExport === "mp3" ? ".mp3" : (fast?.ext ?? ".mp4");
         markJob(jid, { label: "Memeriksa file yang sudah ada..." });
-        const have: { i: number; size: number; path?: string }[] = [];
+        // v1.2.19: nama BARU "JUDUL n" dicek lebih dulu; bila tidak ada, cek nama
+        // LAMA (v≤1.2.18) "judul-bagian-n-total" — batch lama tetap bisa dilanjutkan
+        // tanpa render ulang, dan hasilnya tetap tampil di daftar dengan nama aslinya.
+        const have: { i: number; size: number; path?: string; name: string }[] = [];
         for (let i = 0; i < ranges.length; i++) {
-          const nm = `${slugify(job.title)}-${slugify(partLabel(pl.labelStyle, i + 1, ranges.length, true))}${ext}`;
-          const sz = await fileSizeInDir(direct.dir, nm);
-          if (sz >= 1024) have.push({ i, size: sz, path: `${direct.dir}/${nm}` });
+          const nm = `${namaFileBersih(job.title)} ${i + 1}${ext}`;
+          const nmLama = `${slugify(job.title)}-${slugify(partLabel(pl.labelStyle, i + 1, ranges.length, true))}${ext}`;
+          let sz = await fileSizeInDir(direct.dir, nm);
+          let pakai = nm;
+          if (sz < 1024) {
+            sz = await fileSizeInDir(direct.dir, nmLama);
+            if (sz >= 1024) pakai = nmLama;
+          }
+          if (sz >= 1024) have.push({ i, size: sz, path: `${direct.dir}/${pakai}`, name: pakai });
         }
-        const addResult = (h: { i: number; size: number; path?: string }) => {
+        const addResult = (h: { i: number; size: number; path?: string; name: string }) => {
           useEditor.getState().addExportResult({
             id: uid("exp"),
-            name: `${slugify(job.title)}-${slugify(partLabel(pl.labelStyle, h.i + 1, ranges.length, true))}${ext}`,
+            name: h.name,
             url: "",
             size: h.size,
             part: h.i + 1,
@@ -1991,7 +1999,7 @@ export async function runBatchExport(assetIds: string[]) {
             },
             signal: sig,
           });
-          await blobResult(resMp3.blob, `${slugify(job.title)}-${slugify(partTxt)}${resMp3.ext}`, i + 1, total, resMp3.duration, undefined, resMp3.size);
+          await blobResult(resMp3.blob, `${namaFileBersih(job.title)} ${i + 1}${resMp3.ext}`, i + 1, total, resMp3.duration, undefined, resMp3.size);
           markSegDone(vi, i, total);
           return; // — bagian MP3 selesai: tidak ada render video utk bagian ini
         }
@@ -2030,7 +2038,7 @@ export async function runBatchExport(assetIds: string[]) {
         });
         const rs = { clips: proj.clips, tracks: proj.tracks, assets: proj.assets, project: { width: targetDims.width, height: targetDims.height } };
         const direct = s.exportDir && isDesktopFS() ? { dir: s.exportDir } : null;
-        const directSave = direct ? { dir: direct.dir, name: `${slugify(job.title)}-${slugify(partTxt)}` } : undefined;
+        const directSave = direct ? { dir: direct.dir, name: `${namaFileBersih(job.title)} ${i + 1}` } : undefined;
         // v1.0.27: preset "cepat" — ukuran file DIJAGA ≤ ~50 MB per bagian:
         // bitrate video dihitung dari DURASI bagian ini (reservasi audio
         // + margin container), dibatasi maksimum setara "ringan" (4,5 Mbps) dan
@@ -2122,7 +2130,7 @@ export async function runBatchExport(assetIds: string[]) {
         } else {
           res = await exportRangeFast({ start: 0, end: proj.duration, rs, audioCache: pr.audio, bitrate, ...(pl.modeExport === "tanpaSuara" ? { tanpaAudio: true } : {}), ...(directSave ? { directSave } : {}), onProgress, signal: sig });
         }
-        await blobResult(res.blob, `${slugify(job.title)}-${slugify(partTxt)}${res.ext}`, i + 1, total, proj.duration, res.savedPath, res.size);
+        await blobResult(res.blob, `${namaFileBersih(job.title)} ${i + 1}${res.ext}`, i + 1, total, proj.duration, res.savedPath, res.size);
         // v1.0.71: file *-thumb.jpg TIDAK lagi ditulis ke folder hasil split
         // (permintaan pengguna: thumbnail cukup hidup DI DALAM video sbg intro;
         // gambar SAMA terpasang dari memori lewat asset, tanpa file terpisah)
@@ -2408,8 +2416,7 @@ export async function runBatchExport(assetIds: string[]) {
               frac >= 1,
             );
           });
-          const label = partLabel(pl.labelStyle, i + 1, ranges.length, true);
-          await blobResult(blob, `${slugify(job.title)}-${slugify(label)}${fmt.ext}`, i + 1, ranges.length, proj.duration);
+          await blobResult(blob, `${namaFileBersih(job.title)} ${i + 1}${fmt.ext}`, i + 1, ranges.length, proj.duration);
           // v1.0.71: file *-thumb.jpg TIDAK lagi ditulis ke folder hasil split
           // (thumbnail cukup hidup DI DALAM video sbg intro — tanpa file terpisah)
         }

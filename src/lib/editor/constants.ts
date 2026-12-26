@@ -271,6 +271,20 @@ export function slugify(s: string): string {
     .slice(0, 48) || "video";
 }
 
+/** v1.2.19: NAMA FILE HASIL EXPORT & SPLIT DENGAN SPASI (permintaan pengguna) —
+ * "DARA MANIS JEMBATAN ANCOL 1" bukan lagi "dara-manis-jembatan-ancol-bagian-1-37".
+ * Karakter ilegal nama file (\ / : * ? " < > |) diganti spasi, garis bawah & pipe
+ * juga jadi spasi, spasi ganda dirapatkan. Huruf ASLI dipertahankan (slugify lama
+ * menurunkan semua ke huruf kecil + tanda hubung). Kosong → "video". */
+export function namaFileBersih(s: string): string {
+  const t = (s || "")
+    .replace(/[\\/:*?"<>|]+/g, " ")
+    .replace(/[_|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return t.slice(0, 80).trim() || "video";
+}
+
 export function partLabel(style: string, index: number, total: number, withTotal: boolean): string {
   switch (style) {
     case "Episode":
