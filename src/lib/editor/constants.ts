@@ -275,14 +275,17 @@ export function slugify(s: string): string {
  * "DARA MANIS JEMBATAN ANCOL 1" bukan lagi "dara-manis-jembatan-ancol-bagian-1-37".
  * Karakter ilegal nama file (\ / : * ? " < > |) diganti spasi, garis bawah & pipe
  * juga jadi spasi, spasi ganda dirapatkan. Huruf ASLI dipertahankan (slugify lama
- * menurunkan semua ke huruf kecil + tanda hubung). Kosong → "video". */
-export function namaFileBersih(s: string): string {
+ * menurunkan semua ke huruf kecil + tanda hubung). Kosong → "video".
+ * v1.2.20: batas panjang 80 → 150 huruf (permintaan pengguna — judul panjang
+ * tidak terpotong lagi). Param maks dipakai resume untuk mencocokkan nama
+ * v1.2.19 (judul dipotong 80) agar batch lama tetap bisa dilanjutkan. */
+export function namaFileBersih(s: string, maks = 150): string {
   const t = (s || "")
     .replace(/[\\/:*?"<>|]+/g, " ")
     .replace(/[_|]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return t.slice(0, 80).trim() || "video";
+  return t.slice(0, maks).trim() || "video";
 }
 
 export function partLabel(style: string, index: number, total: number, withTotal: boolean): string {

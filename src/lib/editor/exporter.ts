@@ -1852,9 +1852,17 @@ export async function runBatchExport(assetIds: string[]) {
         const have: { i: number; size: number; path?: string; name: string }[] = [];
         for (let i = 0; i < ranges.length; i++) {
           const nm = `${namaFileBersih(job.title)} ${i + 1}${ext}`;
+          // v1.2.20: cek juga nama v1.2.19 (judul dipotong 80) dan nama lama
+          // v≤1.2.18 "judul-bagian-n-total" — batch versi mana pun tetap bisa
+          // dilanjutkan tanpa render ulang.
+          const nm80 = `${namaFileBersih(job.title, 80)} ${i + 1}${ext}`;
           const nmLama = `${slugify(job.title)}-${slugify(partLabel(pl.labelStyle, i + 1, ranges.length, true))}${ext}`;
           let sz = await fileSizeInDir(direct.dir, nm);
           let pakai = nm;
+          if (sz < 1024) {
+            sz = await fileSizeInDir(direct.dir, nm80);
+            if (sz >= 1024) pakai = nm80;
+          }
           if (sz < 1024) {
             sz = await fileSizeInDir(direct.dir, nmLama);
             if (sz >= 1024) pakai = nmLama;
