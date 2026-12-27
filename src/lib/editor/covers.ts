@@ -1195,15 +1195,42 @@ export function promptPosterKustom(cover: { posterSumber?: "default" | "baru"; p
   return sumberPosterAktif(cover) === "baru" ? (cover.posterPrompt ?? "") : "";
 }
 
+/** v1.2.26: isi BOX 1 aktif — teks default yang KINI BISA DIEDIT pengguna
+ * (cover.posterPromptDefault, tersimpan di localStorage novacut.posterPromptDefault);
+ * kosong/undefined → POSTER_PROMPT_DEFAULT bawaan pabrik. */
+export function posterDefaultAktif(cover: { posterPromptDefault?: string }): string {
+  return (cover.posterPromptDefault ?? "").trim() || POSTER_PROMPT_DEFAULT;
+}
+
+const KUNCI_PROMPT_DEFAULT = "novacut.posterPromptDefault";
+/** v1.2.26: simpan isi Box 1 (pola localStorage yang sama dgn novacut.mivoModel). */
+export function simpanPromptDefault(teks: string): void {
+  try {
+    localStorage.setItem(KUNCI_PROMPT_DEFAULT, teks);
+  } catch {
+    /* penyimpanan tidak tersedia — teks tetap hidup di store sesi ini */
+  }
+}
+/** v1.2.26: muat isi Box 1 tersimpan; undefined = belum pernah diedit. */
+export function muatPromptDefaultTersimpan(): string | undefined {
+  try {
+    const v = localStorage.getItem(KUNCI_PROMPT_DEFAULT);
+    return v === null ? undefined : v;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Rakit prompt final: prompt manual pengguna ATAU default + judul video, lalu
  * tambahkan ATURAN MARGIN (semua tulisan di dalam area gambar — tidak terpotong tepi).
  * v1.0.41: NAMA VIDEO SELALU JADI JUDUL POSTER — judul ikut disisipkan walau
  * prompt manual diisi (dulu judul dibuang bila prompt manual tidak kosong,
  * akibatnya poster memakai judul liar pilihan AI). Pengguna tetap bisa
  * menentukan sendiri dengan menulis judul "..." di prompt manualnya. */
-export function buildPosterPrompt(custom: string | undefined, title: string, textFree = false): string {
+export function buildPosterPrompt(custom: string | undefined, title: string, textFree = false, def?: string): string {
   const judul = bersihkanJudul((title || "").trim());
-  const dasar = (custom || "").trim() || POSTER_PROMPT_DEFAULT;
+  // v1.2.26: def = isi Box 1 yang bisa diedit (posterDefaultAktif); kosong → bawaan pabrik
+  const dasar = (custom || "").trim() || (def ?? "").trim() || POSTER_PROMPT_DEFAULT;
   // v1.0.46: mode "app" — AI melukis art TANPA teks sama sekali; judul ditulis
   // aplikasi via template (ejaan selalu benar). Marker [TEXTFREE] dibaca main
   // process untuk membuang aturan judul dari prompt CF/Z.ai.

@@ -7,7 +7,7 @@
 //  2) MODE KOMPATIBEL: rekam real-time via MediaRecorder (jalur lama).
 // Fitur: cover otomatis, teks judul/deskripsi/part, subtitle AI (bahasa Indonesia).
 
-import { bersihkanJudul, grabFrame, aiRecommendTemplates, analyzeVideoFrames, buildBackdropPrompt, buildKisahPrompt, buildPosterPrompt, promptPosterKustom, drawCoverFrame, gradientImage, kesalahanPosterAI, loadImage, plainCoverDataURL, posterKompositCineDataURL, posterFallbackDataURL, posterRetouchLokalDataURL, posterTimeRange, renderCoverToDataURL, renderPosterTextDataURL, thumbnailPartDataURL, aiPosterizeDataURL, resolvePosterTemplateId, jalurPosterAI } from "./covers";
+import { bersihkanJudul, grabFrame, aiRecommendTemplates, analyzeVideoFrames, buildBackdropPrompt, buildKisahPrompt, buildPosterPrompt, promptPosterKustom, posterDefaultAktif, drawCoverFrame, gradientImage, kesalahanPosterAI, loadImage, plainCoverDataURL, posterKompositCineDataURL, posterFallbackDataURL, posterRetouchLokalDataURL, posterTimeRange, renderCoverToDataURL, renderPosterTextDataURL, thumbnailPartDataURL, aiPosterizeDataURL, resolvePosterTemplateId, jalurPosterAI } from "./covers";
 import { COVER_TEMPLATES, namaFileBersih, partLabel, slugify, uid } from "./constants";
 import { engine } from "./engine";
 import { adjustRangesToSilence, exportRangeFast, fastSupported, AudioDecodeCache } from "./fastExport";
@@ -1007,7 +1007,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
     // sah — pola bgOnly) → poster Hollywood selalu ada, bukan layar kosong.
     if (!frameUrl && !opts?.tanpaAI) {
       const textFreeNf = (st.cover.posterTextMode ?? "app") === "app";
-      const promptNf = buildPosterPrompt(promptPosterKustom(st.cover), title, textFreeNf);
+      const promptNf = buildPosterPrompt(promptPosterKustom(st.cover), title, textFreeNf, posterDefaultAktif(st.cover));
       // v1.2.15: WAJIB { direct: true } — tanpa flag ini Cloudflare masuk jalur
       // normal describe/edit yang butuh FRAME → describe("") throw → fallback
       // mati (poster tetap gradasi kosong). direct = txt2img langsung (terbukti).
@@ -1110,7 +1110,7 @@ async function makeCoverAsset(sourceAsset: MediaAsset | undefined, frameTime?: n
       // v1.0.46: mode "app" (default) — AI melukis art TANPA teks, judul ditulis
       // aplikasi via template (ejaan 100% benar); mode "ai" = perilaku lama
       const textFree = (st.cover.posterTextMode ?? "app") === "app";
-      const prompt = buildPosterPrompt(promptPosterKustom(st.cover), title, textFree);
+      const prompt = buildPosterPrompt(promptPosterKustom(st.cover), title, textFree, posterDefaultAktif(st.cover));
       // v1.0.61: judul video dibawa ke jalur Mivo → prompt template judul otomatis
       // v1.0.71: tanpaAI → lewati panggilan AI (pratinjau lokal penyedia Mivo)
       const aiUrl = opts?.tanpaAI ? null : await aiPosterizeDataURL(frameUrl, prompt, size, 180000, { judul: title });

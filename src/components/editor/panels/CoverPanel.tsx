@@ -10,7 +10,7 @@ import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { COVER_TEMPLATES, fmtTime, partLabel } from "@/lib/editor/constants";
 import type { CoverTemplate } from "@/lib/editor/constants";
-import { aiRecommendTemplates, analyzeVideoFrames, COVER_FRAMES, drawCoverFrame, grabFrame, kesalahanPosterAI, loadImage, plainCoverDataURL, POSTER_PROMPT_DEFAULT, posterTimeRange, renderCover, renderCoverToDataURL, providerPosterMivo, sumberPosterAktif } from "@/lib/editor/covers";
+import { aiRecommendTemplates, analyzeVideoFrames, COVER_FRAMES, drawCoverFrame, grabFrame, kesalahanPosterAI, loadImage, muatPromptDefaultTersimpan, plainCoverDataURL, POSTER_PROMPT_DEFAULT, posterTimeRange, simpanPromptDefault, renderCover, renderCoverToDataURL, providerPosterMivo, sumberPosterAktif } from "@/lib/editor/covers";
 import AIKeyCard from "../AIKeyCard";
 import { useEditor } from "@/lib/editor/store";
 import { uid } from "@/lib/editor/constants";
@@ -20,6 +20,13 @@ import type { CoverFrameStyle, MediaAsset } from "@/lib/editor/types";
 import { FramePicker } from "../FramePicker";
 
 export function CoverPanel() {
+  // v1.2.26: isi Box 1 dimuat dari localStorage (atau bawaan pabrik) sekali saat panel siap
+  useEffect(() => {
+    if (useEditor.getState().cover.posterPromptDefault === undefined) {
+      const tersimpan = muatPromptDefaultTersimpan();
+      useEditor.getState().setCover({ posterPromptDefault: tersimpan ?? POSTER_PROMPT_DEFAULT });
+    }
+  }, []);
   const assets = useEditor((s) => s.assets);
   const cover = useEditor((s) => s.cover);
   const texts = useEditor((s) => s.texts);
@@ -352,11 +359,14 @@ export function CoverPanel() {
                   <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400">PROMPT POSTER AI — 2 BOX, CEKLIS = DEFAULT</div>
 
                     <div className={`rounded-md border px-2 py-1.5 ${sumberPosterAktif(cover) === "default" ? "border-amber-500/60 bg-amber-500/[0.08]" : "border-white/10 bg-white/[0.03]"}`}>
-                      <label className="flex cursor-pointer items-center gap-1.5">
-                        <input type="checkbox" checked={sumberPosterAktif(cover) === "default"} onChange={() => useEditor.getState().setCover({ posterSumber: "default" })} className="h-3 w-3 shrink-0 accent-amber-500" aria-label="Ceklis Box 1 sebagai default" />
-                      <span className="text-[11px] font-bold text-amber-300">BOX 1 — PROMPT DEFAULT (TERKUNCI)</span>
-                      </label>
-                      <textarea readOnly value={POSTER_PROMPT_DEFAULT} rows={4} className="mt-1 w-full resize-none rounded border border-white/5 bg-black/20 px-2 py-1.5 text-[11px] leading-relaxed text-gray-400" aria-label="Box 1: prompt default terkunci (tidak bisa diedit)" />
+                      <div className="flex items-center gap-1.5">
+                        <label className="flex flex-1 cursor-pointer items-center gap-1.5">
+                          <input type="checkbox" checked={sumberPosterAktif(cover) === "default"} onChange={() => useEditor.getState().setCover({ posterSumber: "default" })} className="h-3 w-3 shrink-0 accent-amber-500" aria-label="Ceklis Box 1 sebagai default" />
+                          <span className="text-[11px] font-bold text-amber-300">BOX 1 — PROMPT DEFAULT (BISA DIEDIT)</span>
+                        </label>
+                        <button type="button" className="shrink-0 text-[10px] font-semibold text-gray-500 underline hover:text-amber-300" onClick={() => { useEditor.getState().setCover({ posterPromptDefault: POSTER_PROMPT_DEFAULT }); simpanPromptDefault(POSTER_PROMPT_DEFAULT); }} aria-label="Pulihkan prompt default bawaan">pulihkan bawaan</button>
+                      </div>
+                      <textarea value={cover.posterPromptDefault ?? POSTER_PROMPT_DEFAULT} onChange={(e) => { useEditor.getState().setCover({ posterPromptDefault: e.target.value }); simpanPromptDefault(e.target.value); }} rows={4} className="mt-1 w-full resize-none rounded-md border border-white/10 bg-white/[0.04] px-2 py-1.5 text-[11px] leading-relaxed text-gray-200 focus:border-amber-500/50 focus:outline-none" aria-label="Box 1: prompt default (bisa diedit & tersimpan)" />
                     </div>
                   <label className="flex cursor-pointer items-center gap-1.5">
                     <input type="checkbox" checked={sumberPosterAktif(cover) === "baru"} onChange={() => useEditor.getState().setCover({ posterSumber: "baru" })} className="h-3 w-3 shrink-0 accent-blue-400" aria-label="Ceklis Box 2 sebagai default" />
@@ -380,7 +390,7 @@ export function CoverPanel() {
                       </>
                     ) : (
                       <>
-                        <b className="text-amber-400/90">Box 1 (default terkunci) aktif</b> — poster Hollywood modern sinematik, judul video ditulis AI di poster.
+                        <b className="text-amber-400/90">Box 1 (prompt default) aktif</b> — teks Box 1 bisa langsung diedit &amp; tersimpan; poster Hollywood modern sinematik, judul video ditulis AI di poster.
                       </>
                     )}{" "}
                     Adegan diambil dari detik 5–30 video, rasio poster mengikuti proyek (16:9 / 9:16), tulisan selalu dijaga di dalam tepi gambar.
