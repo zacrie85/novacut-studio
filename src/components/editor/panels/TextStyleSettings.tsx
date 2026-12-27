@@ -65,7 +65,7 @@ function PosRow({ name, x, y, onMove, onReset }: { name: string; x: number; y: n
 }
 
 /** pratinjau LANGSUNG: kanvas mini yang menggambar persis seperti hasil export */
-function LivePreview({ ratioOverride }: { ratioOverride?: Ratio }) {
+export function LivePreview({ ratioOverride, ukuran }: { ratioOverride?: Ratio; ukuran?: "kecil" | "besar" }) {
   const texts = useEditor((s) => s.texts);
   const storeRatio = useEditor((s) => s.project.ratio);
   const ratio: Ratio = ratioOverride ?? storeRatio;
@@ -73,11 +73,13 @@ function LivePreview({ ratioOverride }: { ratioOverride?: Ratio }) {
 
   useEffect(() => {
     let alive = true;
-    const draw = () => {
+    const draw = (tSek: number) => {
       const c = ref.current;
       if (!c || !alive) return;
-      const w = ratio === "9:16" ? 288 : 512;
-      const h = ratio === "9:16" ? 512 : 288;
+      // v1.2.24: ukuran "besar" utk panel pratinjau samping Mode Sederhana
+      const besar = ukuran === "besar";
+      const w = ratio === "9:16" ? (besar ? 320 : 288) : (besar ? 568 : 512);
+      const h = ratio === "9:16" ? (besar ? 568 : 512) : (besar ? 320 : 288);
       c.width = w;
       c.height = h;
       const ctx = c.getContext("2d");
@@ -165,11 +167,30 @@ function LivePreview({ ratioOverride }: { ratioOverride?: Ratio }) {
           12
         );
       }
+      // v1.2.24: FRAME VIDEO terpilih digambar di atas video & tulisan — urutan
+      // SAMA dgn composeFrame (WYSIWYG); neon berputar mengikuti waktu tSek
+      if (texts.videoFrame) drawVideoFrame(ctx, w, h, texts.videoFrame, texts.videoFrameTebal, tSek);
     };
-    void ensureAppFonts().then(draw);
-    draw();
+    void ensureAppFonts().then(() => draw(0));
+    draw(0);
+    // v1.2.24: tema PNG di-decode lalu digambar ulang sekali siap
+    if (texts.videoFrame && texts.videoFrame !== "neon") {
+      void ensureVideoFrame(texts.videoFrame).then(() => draw(0));
+    }
+    // v1.2.24: NEON BERPUTAR — pratinjau beranimasi (garis benar-benar berputar)
+    let raf = 0;
+    const t0 = performance.now();
+    if (texts.videoFrame === "neon") {
+      const loop = () => {
+        if (!alive) return;
+        draw((performance.now() - t0) / 1000);
+        raf = requestAnimationFrame(loop);
+      };
+      loop();
+    }
     return () => {
       alive = false;
+      cancelAnimationFrame(raf);
     };
   }, [texts, ratio]);
 
@@ -180,11 +201,11 @@ function LivePreview({ ratioOverride }: { ratioOverride?: Ratio }) {
       </div>
       <canvas
         ref={ref}
-        className={`w-full rounded-md border border-emerald-400/25 bg-black ${ratio === "9:16" ? "mx-auto max-w-[190px]" : ""}`}
+        className={`w-full rounded-md border border-emerald-400/25 bg-black ${ratio === "9:16" ? "mx-auto" : ""} ${ukuran === "besar" ? "max-w-[300px]" : "max-w-[190px]"}`}
         aria-label="Pratinjau langsung tulisan judul, deskripsi dan part"
       />
       <p className="text-[11px] leading-relaxed text-gray-500">
-        Tampilan ini <b className="text-gray-400">persis sama</b> dengan di dalam video hasil Export &amp; Split — berubah seketika saat ukuran/posisi diubah.
+        Tampilan ini <b className="text-gray-400">persis sama</b> dengan di dalam video hasil Export &amp; Split — berubah seketika saat ukuran/posisi diubah. Frame video terpilih juga ikut tampil.
       </p>
     </div>
   );
@@ -258,7 +279,7 @@ function FrameVideoThumb({ id, tebal }: { id: string; tebal: number }) {
   return <canvas ref={ref} width={132} height={74} className="h-auto w-full rounded" aria-hidden="true" />;
 }
 
-export function TextStyleSettings({ ratioOverride }: { ratioOverride?: Ratio }) {
+export function TextStyleSettings({ ratioOverride, sembunyikanPratinjau }: { ratioOverride?: Ratio; sembunyikanPratinjau?: boolean }) {
   const texts = useEditor((s) => s.texts);
   const textPreview = useEditor((s) => s.textPreview);
   const st = useEditor.getState();
@@ -340,7 +361,7 @@ export function TextStyleSettings({ ratioOverride }: { ratioOverride?: Ratio }) 
         Atur besar &amp; posisi huruf <b className="text-gray-400">judul</b>, <b className="text-gray-400">deskripsi</b> &amp; <b className="text-gray-400">part/episode</b> — dipakai di hasil Export &amp; Split dari Playlist. Tulisan kepanjangan otomatis turun ke bawah dan <b className="text-blue-400">tidak melewati batas kiri/kanan video</b>.
       </p>
 
-      <LivePreview ratioOverride={ratioOverride} />
+      {!sembunyikanPratinjau && <LivePreview ratioOverride={ratioOverride} />}
 
       <div className="flex items-center justify-between gap-2 rounded-md border border-emerald-400/20 bg-emerald-400/[0.05] px-2 py-1.5">
         <Label className="text-[11px] leading-snug text-gray-300">Tampilkan tulisan di layar preview</Label>

@@ -19,6 +19,7 @@ const exp = baca("src/lib/editor/exporter.ts");
 const tps = baca("src/lib/editor/types.ts");
 const tst = baca("src/lib/editor/textStyle.ts");
 const ui = baca("src/components/editor/panels/TextStyleSettings.tsx");
+const simp = baca("src/components/editor/SimpleMode.tsx");
 const per = baca("src/lib/editor/perawatan.ts");
 const cov = baca("src/lib/editor/covers.ts");
 const kon = baca("src/lib/editor/constants.ts");
@@ -102,5 +103,18 @@ harus(blokBridge.includes('buat gambar ini menjadi sebuah poster untuk film deng
 harus((cov.match(/promptPosterBridges/g) || []).length === 2, "promptPosterBridges tetap 2 kemunculan");
 harus(kon.includes("maks = 300"), "nama file 300 huruf (v1.2.21) tetap utuh");
 harus(vf.includes("HANYA garis & dekorasi") || vf.includes("tanpa tulisan apa pun"), "jaminan: frame tanpa tulisan");
+
+console.log("(8) PRATINJAU VIDEO di ruang samping langkah 3 — rasio & frame (v1.2.24):");
+harus(ui.includes("export function LivePreview"), "LivePreview diekspor (dipakai panel samping SimpleMode)");
+harus(ui.includes("if (texts.videoFrame) drawVideoFrame(ctx, w, h, texts.videoFrame, texts.videoFrameTebal, tSek);"), "pratinjau menggambar frame terpilih di atas video & tulisan (WYSIWYG)");
+harus(ui.includes("const draw = (tSek: number) => {"), "waktu render diteruskan ke penggambar pratinjau");
+harus(ui.includes("draw((performance.now() - t0) / 1000)"), "pratinjau NEON beranimasi berputar (rAF tiap frame)");
+harus(ui.includes("besar ? 320 : 288"), "pratinjau besar 9:16 = 320px (panel samping)");
+harus(ui.includes("sembunyikanPratinjau"), "pratinjau kecil dalam form bisa disembunyikan (tak dobel)");
+harus(simp.includes('import { LivePreview, TextStyleSettings } from "./panels/TextStyleSettings";'), "SimpleMode memakai LivePreview");
+harus(simp.includes('<LivePreview ratioOverride={pl.ratio} ukuran="besar" />'), "panel pratinjau memakai rasio terpilih (pl.ratio)");
+harus(simp.includes("PRATINJAU VIDEO (RASIO"), "judul panel: PRATINJAU VIDEO (RASIO & FRAME)");
+harus(simp.includes("lg:sticky"), "panel pratinjau menempel (sticky) di ruang samping");
+harus(simp.includes("<TextStyleSettings ratioOverride={pl.ratio} sembunyikanPratinjau />"), "pratinjau dalam form disembunyikan di Mode Sederhana");
 
 console.log(`\n=== ${jumlah} aserti: SEMUA LULUS ✓ ===`);
