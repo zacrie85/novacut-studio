@@ -17,6 +17,7 @@ import { ensureAppFonts } from "@/lib/editor/fonts";
 import { useEditor } from "@/lib/editor/store";
 import { isCompositeFrame } from "@/lib/editor/titleFrames";
 import { TEXT_STYLE_DEFAULTS, posisiPartEfektif, saveTextStyle, type TextStyle } from "@/lib/editor/textStyle";
+import { VIDEO_FRAMES } from "@/lib/editor/videoFrames";
 import { TitleFramePicker } from "@/components/editor/TitleFramePicker";
 import type { Ratio } from "@/lib/editor/types";
 
@@ -234,6 +235,9 @@ export function TextStyleSettings({ ratioOverride }: { ratioOverride?: Ratio }) 
   const partFrame = texts.partFrame || "";
   const partFrameW = typeof texts.partFrameW === "number" ? texts.partFrameW : 1;
   const partFrameH = typeof texts.partFrameH === "number" ? texts.partFrameH : 1;
+  // v1.2.22: FRAME VIDEO — neon berputar (tebal garis manual) / frame transparan bertema
+  const videoFrame = texts.videoFrame || "";
+  const tebalNeon = typeof texts.videoFrameTebal === "number" ? texts.videoFrameTebal : 10;
 
   /** simpan gaya tulisan ke localStorage agar bertahan setelah aplikasi ditutup */
   const persistStyle = (p: Partial<TextStyle>) => {
@@ -260,6 +264,9 @@ export function TextStyleSettings({ ratioOverride }: { ratioOverride?: Ratio }) 
       partFrame: t.partFrame ?? "",
       partFrameW: typeof t.partFrameW === "number" ? t.partFrameW : 1,
       partFrameH: typeof t.partFrameH === "number" ? t.partFrameH : 1,
+      // v1.2.22: frame video (neon berputar / frame transparan bertema)
+      videoFrame: t.videoFrame ?? "",
+      videoFrameTebal: typeof t.videoFrameTebal === "number" ? t.videoFrameTebal : 10,
       ...p,
     });
   };
@@ -466,6 +473,33 @@ export function TextStyleSettings({ ratioOverride }: { ratioOverride?: Ratio }) 
         <PosRow name="Judul" x={titleX} y={titleY} onMove={(dx, dy) => { setOff("titleX", dx); setOff("titleY", dy); }} onReset={() => resetOff(["titleX", "titleY"])} />
         <PosRow name="Deskripsi" x={descX} y={descY} onMove={(dx, dy) => { setOff("descX", dx); setOff("descY", dy); }} onReset={() => resetOff(["descX", "descY"])} />
         <PosRow name="Part/Eps" x={partX} y={partY} onMove={(dx, dy) => { setOff("partX", dx); setOff("partY", dy); }} onReset={() => resetOff(["partX", "partY"])} />
+      </div>
+
+      {/* ===== v1.2.22: FRAME VIDEO — NEON BERPUTAR & FRAME TRANSPARAN BERTEMA ===== */}
+      <div className="space-y-2 rounded-md border border-fuchsia-500/25 bg-fuchsia-500/[0.06] p-2">
+        <div className="text-[11px] font-semibold tracking-wider text-fuchsia-300">FRAME VIDEO (MENGELILINGI VIDEO)</div>
+        <p className="text-[10px] leading-snug text-gray-400">Hanya garis &amp; dekorasi — tanpa tulisan apa pun. Neon berputar: ketebalan garisnya diatur manual.</p>
+        <div className="grid grid-cols-3 gap-1.5">
+          {VIDEO_FRAMES.map((f) => (
+            <button
+              key={f.id || "tanpa"}
+              type="button"
+              onClick={() => { st.setTexts({ videoFrame: f.id }); persistStyle({ videoFrame: f.id }); }}
+              className={`rounded-md border px-2 py-1.5 text-[11px] font-semibold transition ${videoFrame === f.id ? "border-fuchsia-400/70 bg-fuchsia-400/15 text-fuchsia-200" : "border-white/10 bg-white/[0.03] text-gray-400 hover:border-white/25"}`}
+              aria-label={`Frame video ${f.label}`}
+              title={f.label}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {videoFrame === "neon" && (
+          <div className="flex items-center gap-2 text-[11px] text-gray-400">
+            <span className="w-24 shrink-0">Ketebalan garis</span>
+            <Slider value={[tebalNeon]} min={2} max={60} step={1} onValueChange={([v]) => { st.setTexts({ videoFrameTebal: v }); persistStyle({ videoFrameTebal: v }); }} className="flex-1" aria-label="Ketebalan garis neon" />
+            <span className="w-12 text-right font-mono text-fuchsia-300">{tebalNeon}px</span>
+          </div>
+        )}
       </div>
 
       <p className="text-[11px] leading-relaxed text-gray-400">

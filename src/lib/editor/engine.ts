@@ -8,6 +8,7 @@ import { posisiPartEfektif } from "./textStyle";
 import { drawTitleFrame, frameTopExtraFrac, isCompositeFrame, saneFrameScale, saneTitleFrame, titleFrameTextSkew } from "./titleFrames";
 import type { Clip, MediaAsset, TextData, Track } from "./types";
 import { drawWatermark } from "./watermark";
+import { drawVideoFrame } from "./videoFrames";
 import { aiCurveSaat, aiFrameLayout } from "./smartCrop/frameLayout";
 import { applyGradeTints, applyOverlays, applyTransition, clipTransform, drawCover, easeOut, framingLayout, gradeFilterString, ZOOM_GAMBAR_MIN } from "./visual";
 
@@ -939,6 +940,12 @@ class EditorEngine {
     if (st.textPreview && !st.exportState.running && !noSync) {
       this.drawAutoTextPreview(ctx, w, h, tt);
     }
+
+    // v1.2.22: FRAME VIDEO — garis neon berputar (ketebalan manual) / frame
+    // transparan bertema mengelilingi video. Satu jalur pratinjau + kilat +
+    // Turbo (WYSIWYG) — pola WATERMARK; PNG tema dari cache (decode di awal
+    // export & saat menu dipakai), neon digambar langsung per-frame (animasi).
+    if (st.texts.videoFrame) drawVideoFrame(ctx, w, h, st.texts.videoFrame, st.texts.videoFrameTebal, tt);
 
     // v1.0.25 WATERMARK — tanda air gambar di PALING ATAS (di atas semua track
     // & teks). Satu jalur untuk pratinjau + mesin kilat + mesin Turbo (WYSIWYG);

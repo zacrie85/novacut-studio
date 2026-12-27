@@ -25,6 +25,7 @@ import { audioCopyAllowed, exportSegmentTurbo, frameTurboDataURL, releaseTurboPa
 import { isCompositeFrame } from "./titleFrames";
 import type { BatchJobView, Clip, CoverConfig, CoverFrameStyle, MediaAsset, Track } from "./types";
 import { ensureWatermark } from "./watermark";
+import { ensureVideoFrame } from "./videoFrames";
 import { fillZoomFor } from "./visual";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -743,6 +744,8 @@ export async function runExport() {
   try {
     // v1.0.25: decode gambar watermark sebelum render (satu jalur composeFrame)
     if (st0.playlistExport.wmOn && st0.playlistExport.wmSrc) await ensureWatermark(st0.playlistExport.wmSrc);
+    // v1.2.22: decode PNG frame video tema sebelum render (satu jalur composeFrame)
+    if (st0.texts.videoFrame) await ensureVideoFrame(st0.texts.videoFrame);
     // v1.0.34: pastikan semua gambar yang sudah ada (cover, dsb.) ter-decode dulu
     await engine.preloadImages(st0.assets);
     const firstVideo = st0.clips.map((c) => snapshot.assets.find((a) => a.id === c.assetId)).find((a) => a?.type === "video");
@@ -1499,6 +1502,8 @@ export async function runBatchExport(assetIds: string[]) {
     // v1.0.25: pastikan gambar watermark sudah ter-decode SEBELUM render paralel
     // (drawWatermark menggambar dari cache — decode asinkron dilakukan di sini)
     if (pl.wmOn && pl.wmSrc) await ensureWatermark(pl.wmSrc);
+    // v1.2.22: decode PNG frame video tema sebelum render paralel
+    await ensureVideoFrame(useEditor.getState().texts.videoFrame || "");
     const fast = s.engineMode === "fast" ? await fastSupported() : null;
     useEditor.getState().setExportSettings({ includeCover: pl.showTitleScreen, autoPartText: pl.showPartText, showTitleText: pl.titleDuringVideo });
 

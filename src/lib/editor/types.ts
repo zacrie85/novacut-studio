@@ -148,6 +148,14 @@ export interface TextsConfig {
   partFrameW?: number;
   /** v1.0.25: skala TINGGI bingkai part (0.6–2.5; 1 = otomatis ikut tulisan) */
   partFrameH?: number;
+  /** v1.2.22: FRAME VIDEO mengelilingi video — "neon" (garis neon berputar,
+   * ketebalan diatur videoFrameTebal) atau frame transparan bertema: batik,
+   * dangdut, horor, pesta, festival, hollywood, drama, movie, sinema
+   * (lihat videoFrames.ts). "" / tidak ada = tanpa frame. HANYA garis &
+   * dekorasi — tanpa tulisan. */
+  videoFrame?: string;
+  /** v1.2.22: ketebalan garis frame NEON dalam px (2–60; bawaan 10) */
+  videoFrameTebal?: number;
 }
 
 /** v1.0.19: gaya bingkai di sekeliling gambar cover — dipilih manual pengguna */

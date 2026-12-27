@@ -4,6 +4,7 @@
 
 import type { TextsConfig } from "./types";
 import { saneFrameScale, saneTitleFrame } from "./titleFrames";
+import { saneTebalNeon, saneVideoFrame } from "./videoFrames";
 
 const KEY = "novacut.textsStyle";
 /** versi skema — bila berubah, setelan lama dimigrasi otomatis.
@@ -55,6 +56,12 @@ export const TEXT_STYLE_DEFAULTS = {
   partFrameW: 1,
   /** v1.0.25: skala tinggi bingkai part (1 = otomatis ikut tinggi tulisan) */
   partFrameH: 1,
+  /** v1.2.22: frame video mengelilingi video — "neon" (garis berputar, tebal
+   * manual) atau frame transparan bertema (batik/dangdut/horor/pesta/festival/
+   * hollywood/drama/movie/sinema). "" = tanpa frame. */
+  videoFrame: "",
+  /** v1.2.22: ketebalan garis frame NEON dalam px (2–60; bawaan 10) */
+  videoFrameTebal: 10,
 };
 
 export type TextStyle = typeof TEXT_STYLE_DEFAULTS;
@@ -113,6 +120,9 @@ export function loadTextStyle(): TextStyle {
       partFrame: saneTitleFrame(parsed.partFrame),
       partFrameW: saneFrameScale(parsed.partFrameW),
       partFrameH: saneFrameScale(parsed.partFrameH),
+      // v1.2.22: frame video — setelan lama tanpa field ini otomatis tanpa frame
+      videoFrame: saneVideoFrame(parsed.videoFrame),
+      videoFrameTebal: saneTebalNeon(parsed.videoFrameTebal),
     };
     if ((parsed.cfgVersion ?? 0) < 5) {
       // v1.0.71: migrasi SEKALI ke default baru permintaan pengguna — font

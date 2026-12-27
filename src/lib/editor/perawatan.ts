@@ -11,6 +11,7 @@ import { bersihkanTurboParse } from "./turboExport";
 import { bersihkanDukunganMesin } from "./fastExport";
 import { bersihkanBufferMusik } from "./music";
 import { bersihkanWatermark } from "./watermark";
+import { bersihkanVideoFrame } from "./videoFrames";
 import { bersihkanModelSubtitle } from "./subCore";
 import { cabutSemuaUrlBlob } from "./blobRegistry";
 import { useEditor } from "./store";
@@ -79,6 +80,12 @@ export const KATEGORI_PERAWATAN: KategoriPerawatan[] = [
     label: "Watermark",
     deskripsi: "Gambar & kanvas tint tanda air yang ter-decode",
     jalankan: async () => bersihkanWatermark(),
+  },
+  {
+    id: "frame-video",
+    label: "Frame Video",
+    deskripsi: "PNG frame transparan bertema yang ter-decode",
+    jalankan: async () => bersihkanVideoFrame(),
   },
   {
     id: "url-blob",
