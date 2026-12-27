@@ -21,6 +21,9 @@
 //   g4 Pita Panah Kilat, g5 Pita Minimalis, g6 Pita Ungu Gala,
 //   g7 Pita Terminal Hijau, g8 Pita Sunset Bloom, g9 Pita Baja Metalik,
 //   g10 Pita Cyber TV Max.
+// v1.2.27 — 1 gaya LIVE NEON (ref pengguna): bingkai neon magenta-biru +
+//   banner hexagon DI BAWAH kotak berisi teks PART/EPISODE/BAGIAN otomatis
+//   (»> PART 1 <<<) — teks part dari labelStyle menu Teks via drawPart.
 //
 // Dipakai bersama oleh: pratinjau langsung menu Teks, pratinjau timeline,
 // mesin kilat & mesin Turbo WebCodecs — satu jalur gambar (WYSIWYG).
@@ -29,7 +32,8 @@ export type TitleFrameId =
   | ""
   | "t1" | "t2" | "t3" | "t4" | "t5" | "t6" | "t7" | "t8" | "t9" | "t10" | "t11" | "t12"
   | "f1" | "f2" | "f3" | "f4"
-  | "g1" | "g2" | "g3" | "g4" | "g5" | "g6" | "g7" | "g8" | "g9" | "g10";
+  | "g1" | "g2" | "g3" | "g4" | "g5" | "g6" | "g7" | "g8" | "g9" | "g10"
+  | "live";
 
 export interface TitleFrameMeta {
   id: TitleFrameId;
@@ -62,6 +66,7 @@ export const TITLE_FRAMES: TitleFrameMeta[] = [
   { id: "g8", label: "Pita Sunset Bloom", desc: "PITA GANDA modern: pita pil gradasi pink-oranye bersinar lembut" },
   { id: "g9", label: "Pita Baja Metalik", desc: "PITA GANDA industri: pita baja perak-biru dengan paku sudut" },
   { id: "g10", label: "Pita Cyber TV Max", desc: "PITA GANDA futuristik maksimal: evolusi Pita Ganda TV neon sian-magenta + sirkuit" },
+  { id: "live", label: "Live Neon", desc: "REF v1.2.27: bingkai neon magenta-biru + banner hexagon DI BAWAH berisi teks Part/Episode/Bagian otomatis" },
   { id: "f1", label: "HUD Cyber", desc: "Futuristik: sudut potong 45° dengan bracket cyan menyala" },
   { id: "f2", label: "Neon Ungu", desc: "Futuristik: bingkai neon ungu-magenta menyala + sirkuit samping" },
   { id: "f3", label: "Panel Sci-Fi", desc: "Futuristik: panel sudut miring ala nameplate sci-fi aksen teal" },
@@ -120,6 +125,40 @@ function chamferPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
   ctx.closePath();
 }
 
+/** v1.2.27: pelat heksagon datar (ujung runcing kiri-kanan) — bentuk banner
+ * "LIVE STREAMING" pada gambar referensi pengguna */
+function hexPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, c: number) {
+  const cc = Math.max(2, Math.min(c, w / 2 - 2));
+  ctx.beginPath();
+  ctx.moveTo(x + cc, y);
+  ctx.lineTo(x + w - cc, y);
+  ctx.lineTo(x + w, y + h / 2);
+  ctx.lineTo(x + w - cc, y + h);
+  ctx.lineTo(x + cc, y + h);
+  ctx.lineTo(x, y + h / 2);
+  ctx.closePath();
+}
+
+/** v1.2.27: deret tiga chevron »> (dir 1) atau <<< (dir -1) — ornamen banner live */
+function chevronRun(ctx: CanvasRenderingContext2D, cx: number, cy: number, s: number, color: string, lw: number, dir: number) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.shadowColor = color;
+  ctx.shadowBlur = s * 0.9;
+  for (let i = -1; i <= 1; i++) {
+    const ox = cx + i * s * 0.62 * dir;
+    ctx.beginPath();
+    ctx.moveTo(ox - s * 0.42 * dir, cy - s);
+    ctx.lineTo(ox + s * 0.42 * dir, cy);
+    ctx.lineTo(ox - s * 0.42 * dir, cy + s);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function goldGrad(ctx: CanvasRenderingContext2D, x: number, y: number, h: number): CanvasGradient {
   const g = ctx.createLinearGradient(x, y, x, y + h);
   g.addColorStop(0, "#7c4a12");
@@ -156,7 +195,7 @@ function sparklePath(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: n
 /** v1.0.26: daftar gaya PITA GANDA KOMPOSIT — judul + part dalam satu kesatuan
  * bingkai (pita part di atas pita judul). Dipakai engine/exporter/UI agar
  * perilaku komposit tidak lagi di-hardcode hanya untuk "t7". */
-const COMPOSITE_FRAMES: readonly string[] = ["t7", "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10"];
+const COMPOSITE_FRAMES: readonly string[] = ["t7", "g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "live"];
 
 export function isCompositeFrame(id: unknown): boolean {
   return typeof id === "string" && COMPOSITE_FRAMES.includes(id);
@@ -192,6 +231,13 @@ export function frameTopExtraFrac(id: TitleFrameId): number {
     default:
       return 0;
   }
+}
+
+/** v1.2.27: ruang TAMBAHAN di BAWAH kotak bingkai (fraksi tinggi kotak) — banner
+ * hexagon gaya "live" menggantung di bawah kotak; dipakai engine menjepit posisi
+ * teks agar banner tidak terpotong tepi bawah layar. 0 = tanpa ruang ekstra. */
+export function frameBottomExtraFrac(id: TitleFrameId): number {
+  return id === "live" ? 0.72 : 0;
 }
 
 /** v1.0.25/26: kemiringan tulisan mengikuti BENTUK bingkai (permintaan pengguna
@@ -1870,6 +1916,57 @@ export function drawTitleFrame(ctx: CanvasRenderingContext2D, id: TitleFrameId, 
       sparklePath(ctx, x + w * 0.72 + skR, y - gap - rh * 0.78, h * 0.12);
       ctx.fillStyle = "#67e8f9";
       ctx.fill();
+      break;
+    }
+
+    // ===== v1.2.27 — LIVE NEON (REF pengguna) =====
+    case "live": {
+      // LIVE NEON — bingkai neon DUA WARNA (magenta kiri → biru kanan) mengikuti
+      // gambar referensi "LIVE STREAMING"; banner hexagon ber-chevron menggantung
+      // DI BAWAH kotak berisi teks PART/EPISODE/BAGIAN (opts.drawPart — teks
+      // digambar pemanggil, bingkai tak memuat teks statis). Interior kotak TETAP
+      // kosong (video terlihat); banner diisi gelap agar teks terbaca.
+      const lw2 = Math.max(1.2, h * 0.05);
+      ctx.lineJoin = "round";
+      const neu = ctx.createLinearGradient(x, y, x + w, y);
+      neu.addColorStop(0, "#ff3df0");
+      neu.addColorStop(0.42, "#c95bff");
+      neu.addColorStop(0.58, "#6b7bff");
+      neu.addColorStop(1, "#22e6ff");
+      ctx.shadowColor = "rgba(190,110,255,0.85)";
+      ctx.shadowBlur = h * 0.34;
+      ctx.strokeStyle = neu;
+      ctx.lineWidth = lw2 * 1.7;
+      rr(ctx, x, y, w, h, h * 0.16);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      ctx.lineWidth = lw2 * 0.55;
+      rr(ctx, x + h * 0.1, y + h * 0.1, w - h * 0.2, h - h * 0.2, h * 0.1);
+      ctx.stroke();
+      ctx.restore();
+      if (opts?.partLine && opts.drawPart) {
+        const bw = Math.min(w * 0.66, Math.max(w * 0.4, h * 4.4));
+        const bh = h * 0.58;
+        const bx = x + w / 2 - bw / 2;
+        const by = y + h + h * 0.14;
+        hexPath(ctx, bx, by, bw, bh, bh * 0.52);
+        ctx.fillStyle = "rgba(9,10,26,0.96)";
+        ctx.fill();
+        ctx.shadowColor = "rgba(255,80,240,0.8)";
+        ctx.shadowBlur = h * 0.24;
+        ctx.strokeStyle = neu;
+        ctx.lineWidth = lw2;
+        hexPath(ctx, bx, by, bw, bh, bh * 0.52);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        const cy = by + bh / 2;
+        const ch = bh * 0.24;
+        chevronRun(ctx, bx + bw * 0.15, cy, ch, "#ff4ff5", Math.max(1, lw2 * 0.55), 1);
+        chevronRun(ctx, bx + bw - bw * 0.15, cy, ch, "#39e7ff", Math.max(1, lw2 * 0.55), -1);
+        opts.drawPart(ctx, bx + bw / 2, cy, bw * 0.64, bh * 0.52);
+      }
       break;
     }
   }

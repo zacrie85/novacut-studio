@@ -461,10 +461,10 @@ export function TextStyleSettings({ ratioOverride, sembunyikanPratinjau }: { rat
       {/* ===== v1.0.22: BINGKAI JUDUL (10 GAYA) ===== */}
       <div className="space-y-1.5 rounded-md border border-amber-500/25 bg-amber-500/[0.05] p-2">
         <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-amber-300">
-          <Frame className="h-3.5 w-3.5" /> BINGKAI JUDUL (16 GAYA — INTERIOR KOSONG)
+          <Frame className="h-3.5 w-3.5" /> BINGKAI JUDUL (27 GAYA — INTERIOR KOSONG)
         </div>
         <p className="text-[11px] leading-relaxed text-gray-500">
-          Pilih bingkai untuk tulisan judul di dalam video: <b className="text-amber-300">6 gaya referensi</b> + <b className="text-amber-300">4 futuristik</b> + <b className="text-amber-300">6 gaya referensi baru</b> (Pita Ganda TV, Banner Hitam Merah, Bola Glossy Biru/Merah, Pita Oranye 3D, Neon Biru-Pink). Bagian dalam bingkai <b className="text-gray-400">kosong</b> — video tetap terlihat. Besar bingkai <b className="text-blue-400">otomatis mengikuti panjang &amp; lebar tulisan</b>, atau atur sendiri lewat slider di bawah.
+          Pilih bingkai untuk tulisan judul di dalam video: <b className="text-amber-300">6 gaya referensi</b> + <b className="text-amber-300">4 futuristik</b> + <b className="text-amber-300">6 gaya referensi baru</b> + <b className="text-amber-300">10 Pita Ganda</b> + <b className="text-blue-300">Live Neon</b> — banner hexagon di bawah judul berisi Part/Episode/Bagian otomatis (Pita Ganda TV, Banner Hitam Merah, Bola Glossy Biru/Merah, Pita Oranye 3D, Neon Biru-Pink, Live Neon). Bagian dalam bingkai <b className="text-gray-400">kosong</b> — video tetap terlihat. Besar bingkai <b className="text-blue-400">otomatis mengikuti panjang &amp; lebar tulisan</b>, atau atur sendiri lewat slider di bawah.
         </p>
         <TitleFramePicker
           value={titleFrame}

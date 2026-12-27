@@ -5,7 +5,7 @@ import { getMusicBuffer, musicDefById } from "./music";
 import { useEditor, totalDuration, type EditorState } from "./store";
 import { wrapCanvasText } from "./textwrap";
 import { posisiPartEfektif } from "./textStyle";
-import { drawTitleFrame, frameTopExtraFrac, isCompositeFrame, saneFrameScale, saneTitleFrame, titleFrameTextSkew } from "./titleFrames";
+import { drawTitleFrame, frameBottomExtraFrac, frameTopExtraFrac, isCompositeFrame, saneFrameScale, saneTitleFrame, titleFrameTextSkew } from "./titleFrames";
 import type { Clip, MediaAsset, TextData, Track } from "./types";
 import { drawWatermark } from "./watermark";
 import { drawVideoFrame } from "./videoFrames";
@@ -130,8 +130,11 @@ export function drawTextOverlay(
     // dan pita atasnya bisa terpotong di tepi atas. Kini asimetris:
     // atas = kotak + pita penuh; bawah = kotak saja.
     const extraTop = dualRibbon ? frH * frameTopExtraFrac(frIdSane) : 0;
+    // v1.2.27: banner hexagon gaya "live" menggantung DI BAWAH kotak — jepitan
+    // bawah menyisakan ruang banner (frameBottomExtraFrac) agar tak terpotong tepi
+    const extraBottom = frIdSane === "live" && td.partLine ? frH * frameBottomExtraFrac("live") : 0;
     const halfBox = Math.max(blockH / 2, frH / 2) + size * 0.12;
-    posY = Math.min(Math.max(posY, halfBox + extraTop), h - halfBox);
+    posY = Math.min(Math.max(posY, halfBox + extraTop), h - halfBox - extraBottom);
   }
 
   switch (td.anim) {
