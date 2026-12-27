@@ -47,6 +47,24 @@ for (const id of ["batik", "dangdut", "horor", "pesta", "festival", "hollywood",
   harus(wd === 1920 && ht === 1080, `${id}.png berukuran 1920×1080`);
 }
 
+console.log("(2b) generator v1.2.25 — atas & bawah tipis polos (hiasan sisi tetap):");
+const gen = baca("scripts/buat_frame_tema.py");
+harus(gen.includes("v1.2.25: ATAS & BAWAH TIPIS POLOS"), "penanda v1.2.25 di generator");
+harus(!gen.includes("for y in (siku + 6, H - siku - 6)"), "batik: baris kawung atas/bawah hilang");
+harus(!gen.includes("# parang: deretan"), "batik: parang atas/bawah hilang");
+harus(!gen.includes("(64, 92)"), "dangdut: zigzag lampu atas/bawah hilang");
+harus(!gen.includes("y1=\"50\" x2=\"{x}\" y2=\"{50 + ln}\""), "horor: tetesan dari pita atas hilang");
+harus(gen.includes('height="12" fill="#191210"'), "horor: garis tipis atas & bawah");
+harus(gen.includes("if not (x < 320 or x > W - 320):"), "horor: cipratan hanya zona sisi");
+harus(gen.includes("tepi = 2 + i % 2"), "pesta: konfeti hanya sisi kiri & kanan");
+harus(gen.includes('stroke="#ffd54a" stroke-width="3"'), "pesta: garis tipis emas keliling");
+harus(!gen.includes("f.append(segitiga_bendera"), "festival: bendera bunting atas/bawah hilang");
+harus(!gen.includes("(52, 96)"), "hollywood: pita film atas/bawah hilang");
+harus(!gen.includes("for y in (56, H - 56)"), "drama: wajik atas/bawah hilang");
+harus(gen.includes('height="14" fill="#17171a"'), "movie: pita atas/bawah jadi garis tipis");
+harus(!gen.includes('stroke="#12213f" stroke-width="26"'), "sinema: pita marquee tebal keliling hilang");
+harus(gen.includes('height="10" fill="#12213f"'), "sinema: garis tipis atas & bawah");
+
 console.log("(3) NEON BERPUTAR — garis berjalan mengelilingi video, tebal manual:");
 harus(vf.includes("ctx.setLineDash([kel * 0.16, kel * 0.84]);"), "segmen neon = garis putus berjalan");
 harus(vf.includes("ctx.lineDashOffset = -((t * kel * 0.1) % kel);"), "ular sian berputar mengikuti waktu t");
