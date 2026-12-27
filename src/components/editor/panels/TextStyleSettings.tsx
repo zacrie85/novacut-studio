@@ -17,7 +17,7 @@ import { ensureAppFonts } from "@/lib/editor/fonts";
 import { useEditor } from "@/lib/editor/store";
 import { isCompositeFrame } from "@/lib/editor/titleFrames";
 import { TEXT_STYLE_DEFAULTS, posisiPartEfektif, saveTextStyle, type TextStyle } from "@/lib/editor/textStyle";
-import { VIDEO_FRAMES } from "@/lib/editor/videoFrames";
+import { VIDEO_FRAMES, drawVideoFrame, ensureVideoFrame } from "@/lib/editor/videoFrames";
 import { TitleFramePicker } from "@/components/editor/TitleFramePicker";
 import type { Ratio } from "@/lib/editor/types";
 
@@ -208,6 +208,56 @@ function VRow({ name, value, onChange, onReset, def }: { name: string; value: nu
 }
 
 /** Bagian lengkap "UKURAN, POSISI & FONT TULISAN" (dipakai Mode Pro & Mode Sederhana) */
+/** v1.2.23: pratinjau mini frame video — digambar dgn drawVideoFrame yang SAMA
+ * PERSIS dgn hasil export (WYSIWYG). Neon BERANIMASI berputar (ketebalan ikut
+ * slider); frame tema menampilkan PNG transparannya di atas latar ala adegan
+ * video — persis pola thumbnail TitleFramePicker. */
+function FrameVideoThumb({ id, tebal }: { id: string; tebal: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const w = c.width;
+    const h = c.height;
+    // latar contoh: gradasi adegan sinematik (seperti video)
+    const gambarLatar = () => {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, "#1b2a4a");
+      g.addColorStop(0.55, "#3d2f63");
+      g.addColorStop(1, "#0b0d14");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = "rgba(255,196,88,0.85)";
+      ctx.beginPath();
+      ctx.arc(w * 0.72, h * 0.3, h * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    gambarLatar();
+    if (!id) return; // "Tanpa Frame" — hanya latar
+    if (id === "neon") {
+      // BERANIMASI: garis neon benar-benar berputar di thumbnail
+      let raf = 0;
+      const t0 = performance.now();
+      const loop = () => {
+        gambarLatar();
+        drawVideoFrame(ctx, w, h, "neon", tebal, (performance.now() - t0) / 1000);
+        raf = requestAnimationFrame(loop);
+      };
+      loop();
+      return () => cancelAnimationFrame(raf);
+    }
+    // frame tema: PNG asli di atas latar (decode dari cache videoFrames)
+    void ensureVideoFrame(id).then((img) => {
+      if (!img) return;
+      gambarLatar();
+      ctx.drawImage(img, 0, 0, w, h);
+    });
+  }, [id, tebal]);
+  return <canvas ref={ref} width={132} height={74} className="h-auto w-full rounded" aria-hidden="true" />;
+}
+
 export function TextStyleSettings({ ratioOverride }: { ratioOverride?: Ratio }) {
   const texts = useEditor((s) => s.texts);
   const textPreview = useEditor((s) => s.textPreview);
@@ -479,17 +529,18 @@ export function TextStyleSettings({ ratioOverride }: { ratioOverride?: Ratio }) 
       <div className="space-y-2 rounded-md border border-fuchsia-500/25 bg-fuchsia-500/[0.06] p-2">
         <div className="text-[11px] font-semibold tracking-wider text-fuchsia-300">FRAME VIDEO (MENGELILINGI VIDEO)</div>
         <p className="text-[10px] leading-snug text-gray-400">Hanya garis &amp; dekorasi — tanpa tulisan apa pun. Neon berputar: ketebalan garisnya diatur manual.</p>
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           {VIDEO_FRAMES.map((f) => (
             <button
               key={f.id || "tanpa"}
               type="button"
-              onClick={() => { st.setTexts({ videoFrame: f.id }); persistStyle({ videoFrame: f.id }); }}
-              className={`rounded-md border px-2 py-1.5 text-[11px] font-semibold transition ${videoFrame === f.id ? "border-fuchsia-400/70 bg-fuchsia-400/15 text-fuchsia-200" : "border-white/10 bg-white/[0.03] text-gray-400 hover:border-white/25"}`}
+              onClick={() => { st.setTexts({ videoFrame: f.id }); persistStyle({ videoFrame: f.id }); if (f.id) void ensureVideoFrame(f.id); }}
+              className={`flex flex-col gap-1 rounded-md border p-1 text-[11px] font-semibold transition ${videoFrame === f.id ? "border-fuchsia-400/70 bg-fuchsia-400/15 text-fuchsia-200" : "border-white/10 bg-white/[0.03] text-gray-400 hover:border-white/25"}`}
               aria-label={`Frame video ${f.label}`}
               title={f.label}
             >
-              {f.label}
+              <FrameVideoThumb id={f.id} tebal={tebalNeon} />
+              <span className="text-center">{f.label}</span>
             </button>
           ))}
         </div>
