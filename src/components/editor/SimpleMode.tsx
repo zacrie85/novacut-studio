@@ -355,8 +355,9 @@ export function SimpleMode() {
                 </div>
                 <div className="order-first space-y-1 rounded-lg border border-emerald-500/25 bg-emerald-500/[0.05] p-2 lg:order-none lg:sticky lg:top-3 lg:w-[280px] lg:shrink-0">
                   <div className="text-[11px] font-semibold tracking-wider text-emerald-300">PRATINJAU VIDEO (RASIO &amp; FRAME)</div>
-                  <LivePreview ratioOverride={pl.ratio} ukuran="besar" />
-                  <p className="text-[11px] leading-relaxed text-gray-500">Ikut rasio yang dipilih di langkah Atur — frame terpilih digambar persis seperti hasil export.</p>
+                  {/* v1.2.28: video ASLI terpilih ikut diputar di pratinjau */}
+                  <LivePreview ratioOverride={pl.ratio} ukuran="besar" sumberVideo={selected[0] ?? videos[0]} />
+                  <p className="text-[11px] leading-relaxed text-gray-500">Ikut rasio yang dipilih di langkah Atur — video asli diputar &amp; frame terpilih digambar persis seperti hasil export.</p>
                 </div>
               </div>
               <div className="flex items-center justify-between pt-1">

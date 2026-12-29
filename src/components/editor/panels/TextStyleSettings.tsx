@@ -6,20 +6,22 @@
 // Dipakai bersama: menu Teks (Mode Pro) dan langkah 3 TEKS (Mode Sederhana).
 // Semua setelan dipakai hasil Export & Split dan diingat otomatis (localStorage).
 
-import { useEffect, useRef } from "react";
-import { ALargeSmall, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Frame, MoveVertical, MonitorPlay, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ALargeSmall, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Film, Frame, MoveVertical, MonitorPlay, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { partLabel, TEXT_FONTS } from "@/lib/editor/constants";
+import { fmtTime, partLabel, TEXT_FONTS } from "@/lib/editor/constants";
 import { drawTextOverlay } from "@/lib/editor/engine";
 import { ensureAppFonts } from "@/lib/editor/fonts";
+import { normalizeEnhance } from "@/lib/editor/playlistExport";
 import { useEditor } from "@/lib/editor/store";
 import { isCompositeFrame } from "@/lib/editor/titleFrames";
 import { TEXT_STYLE_DEFAULTS, posisiPartEfektif, saveTextStyle, type TextStyle } from "@/lib/editor/textStyle";
+import { fillZoomFor, framingLayout } from "@/lib/editor/visual";
 import { VIDEO_FRAMES, drawVideoFrame, ensureVideoFrame } from "@/lib/editor/videoFrames";
 import { TitleFramePicker } from "@/components/editor/TitleFramePicker";
-import type { Ratio } from "@/lib/editor/types";
+import type { MediaAsset, Ratio } from "@/lib/editor/types";
 
 type OffKey = "titleX" | "titleY" | "descX" | "descY" | "partX" | "partY";
 
@@ -64,12 +66,25 @@ function PosRow({ name, x, y, onMove, onReset }: { name: string; x: number; y: n
   );
 }
 
-/** pratinjau LANGSUNG: kanvas mini yang menggambar persis seperti hasil export */
-export function LivePreview({ ratioOverride, ukuran }: { ratioOverride?: Ratio; ukuran?: "kecil" | "besar" }) {
+/** pratinjau LANGSUNG: kanvas mini yang menggambar persis seperti hasil export.
+ * v1.2.28: VIDEO ASLI DIPUTAR — bila sumberVideo diberikan (Mode Sederhana
+ * langkah Teks), frame video yang sedang berjalan digambar ke kanvas, lalu
+ * tulisan judul/deskripsi/part & bingkai digambar DI ATASNYA persis seperti
+ * hasil Export & Split. Ada tombol Putar/Jeda, suara, dan geser posisi. */
+export function LivePreview({ ratioOverride, ukuran, sumberVideo }: { ratioOverride?: Ratio; ukuran?: "kecil" | "besar"; sumberVideo?: Pick<MediaAsset, "url" | "name" | "width" | "height"> }) {
   const texts = useEditor((s) => s.texts);
   const storeRatio = useEditor((s) => s.project.ratio);
   const ratio: Ratio = ratioOverride ?? storeRatio;
+  // v1.2.28: setelan playlist (rasio/fitMode/zoom/pan) agar kadro pratinjau
+  // SAMA PERSIS dengan kadro saat export (buildBatchClip di exporter.ts)
+  const pl = useEditor((s) => s.playlistExport);
   const ref = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const drawRef = useRef<(t: number) => void>(() => {});
+  const [mainkan, setMainkan] = useState(false);
+  const [bisu, setBisu] = useState(true);
+  const [pos, setPos] = useState(0);
+  const [dur, setDur] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -84,17 +99,35 @@ export function LivePreview({ ratioOverride, ukuran }: { ratioOverride?: Ratio; 
       c.height = h;
       const ctx = c.getContext("2d");
       if (!ctx) return;
-      // latar gelap ala video (contoh adegan)
-      const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, "#141a30");
-      g.addColorStop(0.55, "#0b0f22");
-      g.addColorStop(1, "#05060f");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = "rgba(120,180,255,0.07)";
-      ctx.beginPath();
-      ctx.ellipse(w / 2, h * 0.52, w * 0.42, h * 0.14, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // v1.2.28: VIDEO ASLI — bila sumber video tersedia & sudah siap, frame
+      // video SEKARANG digambar ke kanvas (kadro = framingLayout + zoom "isi
+      // penuh" + pan — persis buildBatchClip di exporter.ts); kalau belum ada
+      // atau belum siap, pakai latar gelap ala video seperti sebelumnya.
+      const vEl = videoRef.current;
+      const videoSiap = !!(sumberVideo && vEl && vEl.readyState >= 2 && vEl.videoWidth > 0 && vEl.videoHeight > 0);
+      if (videoSiap && vEl) {
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, w, h);
+        const en = normalizeEnhance(pl.enhance);
+        const fillZoom = ratio === "9:16" && pl.fitMode === "fill" ? (fillZoomFor(sumberVideo.width, sumberVideo.height, w, h) ?? 1) : 1;
+        const zoom = Math.min(8, (en.zoom || 1) * fillZoom);
+        const L = framingLayout(vEl.videoWidth, vEl.videoHeight, w, h, zoom, 1);
+        const px = Math.max(-1, Math.min(1, en.panX || 0));
+        const py = Math.max(-1, Math.min(1, en.panY || 0));
+        ctx.drawImage(vEl, (w - L.dw) / 2 + px * L.overX, (h - L.dh) / 2 + py * L.overY, L.dw, L.dh);
+      } else {
+        // latar gelap ala video (contoh adegan)
+        const g = ctx.createLinearGradient(0, 0, 0, h);
+        g.addColorStop(0, "#141a30");
+        g.addColorStop(0.55, "#0b0f22");
+        g.addColorStop(1, "#05060f");
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = "rgba(120,180,255,0.07)";
+        ctx.beginPath();
+        ctx.ellipse(w / 2, h * 0.52, w * 0.42, h * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       const fontAuto = texts.fontAuto || "condensed";
       const rel = (v: number | undefined, def: number) => (typeof v === "number" && isFinite(v) && v > 0 ? Math.max(0.012, Math.min(0.2, v)) : def);
@@ -171,6 +204,9 @@ export function LivePreview({ ratioOverride, ukuran }: { ratioOverride?: Ratio; 
       // SAMA dgn composeFrame (WYSIWYG); neon berputar mengikuti waktu tSek
       if (texts.videoFrame) drawVideoFrame(ctx, w, h, texts.videoFrame, texts.videoFrameTebal, tSek);
     };
+    // v1.2.28: draw tersimpan di ref — pemutar video (tombol geser posisi)
+    // bisa memanggil gambar ulang satu frame tanpa mengubah state teks
+    drawRef.current = draw;
     void ensureAppFonts().then(() => draw(0));
     draw(0);
     // v1.2.24: tema PNG di-decode lalu digambar ulang sekali siap
@@ -178,9 +214,11 @@ export function LivePreview({ ratioOverride, ukuran }: { ratioOverride?: Ratio; 
       void ensureVideoFrame(texts.videoFrame).then(() => draw(0));
     }
     // v1.2.24: NEON BERPUTAR — pratinjau beranimasi (garis benar-benar berputar)
+    // v1.2.28: loop juga berjalan saat video asli DIPUTAR — frame video terbaru
+    // digambar terus-menerus + tulisan & bingkai di atasnya (WYSIWYG realtime)
     let raf = 0;
     const t0 = performance.now();
-    if (texts.videoFrame === "neon") {
+    if (texts.videoFrame === "neon" || mainkan) {
       const loop = () => {
         if (!alive) return;
         draw((performance.now() - t0) / 1000);
@@ -192,20 +230,119 @@ export function LivePreview({ ratioOverride, ukuran }: { ratioOverride?: Ratio; 
       alive = false;
       cancelAnimationFrame(raf);
     };
-  }, [texts, ratio]);
+  }, [texts, ratio, ukuran, sumberVideo, mainkan, pl]);
+
+  // v1.2.28: PUTAR OTOMATIS (bisu) begitu video sumber siap — kebijakan autoplay
+  // browser hanya mengizinkan video BISU diputar tanpa klik; suara bisa dibuka
+  // lewat tombol pengeras di bawah kanvas.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || !sumberVideo) {
+      setMainkan(false);
+      setPos(0);
+      setDur(0);
+      return;
+    }
+    const cobaPutar = () => {
+      v.play().then(() => setMainkan(true)).catch(() => setMainkan(false));
+    };
+    if (v.readyState >= 2) cobaPutar();
+    else {
+      v.addEventListener("loadeddata", cobaPutar, { once: true });
+      return () => v.removeEventListener("loadeddata", cobaPutar);
+    }
+  }, [sumberVideo]);
 
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-emerald-300">
         <MonitorPlay className="h-3.5 w-3.5" /> PRATINJAU LANGSUNG (REALTIME)
       </div>
+      {/* v1.2.28: elemen video ASLI (tersembunyi) — framennya digambar ke kanvas;
+          tulisan & bingkai digambar DI ATAS video persis seperti hasil export */}
+      {sumberVideo && (
+        <video
+          ref={videoRef}
+          src={sumberVideo.url}
+          loop
+          playsInline
+          preload="auto"
+          muted={bisu}
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+          onPlay={() => setMainkan(true)}
+          onPause={() => setMainkan(false)}
+          onLoadedMetadata={(e) => setDur(e.currentTarget.duration || 0)}
+          onTimeUpdate={(e) => {
+            const el = e.currentTarget;
+            if (el.duration > 0) setPos(Math.min(100, (el.currentTime / el.duration) * 100));
+          }}
+          onSeeked={() => drawRef.current(0)}
+        />
+      )}
       <canvas
         ref={ref}
         className={`w-full rounded-md border border-emerald-400/25 bg-black ${ratio === "9:16" ? "mx-auto" : ""} ${ukuran === "besar" ? "max-w-[300px]" : "max-w-[190px]"}`}
         aria-label="Pratinjau langsung tulisan judul, deskripsi dan part"
       />
+      {/* v1.2.28: PUTAR/JEDA + SUARA + geser posisi — lihat & dengar video asli */}
+      {sumberVideo && (
+        <div className="space-y-1 rounded-md border border-white/10 bg-white/[0.03] px-1.5 py-1">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const v = videoRef.current;
+                if (!v) return;
+                if (v.paused) void v.play().catch(() => {});
+                else v.pause();
+              }}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/25"
+              aria-label={mainkan ? "Jeda video pratinjau" : "Putar video pratinjau"}
+              title={mainkan ? "Jeda video" : "Putar video"}
+            >
+              {mainkan ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const v = videoRef.current;
+                if (!v) return;
+                v.muted = !v.muted;
+                setBisu(v.muted);
+              }}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/25"
+              aria-label={bisu ? "Bunyikan suara video pratinjau" : "Bisukan suara video pratinjau"}
+              title={bisu ? "Bunyikan suara" : "Bisukan suara"}
+            >
+              {bisu ? <VolumeX className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={0.1}
+              value={pos}
+              onChange={(e) => {
+                const v = videoRef.current;
+                const p = Number(e.target.value);
+                setPos(p);
+                if (v && v.duration > 0) v.currentTime = (p / 100) * v.duration;
+              }}
+              className="h-1 min-w-0 flex-1 accent-emerald-400"
+              aria-label="Geser posisi video pratinjau"
+            />
+            <span className="shrink-0 font-mono text-[10px] text-gray-400">{dur > 0 ? `${fmtTime((pos / 100) * dur)} / ${fmtTime(dur)}` : "--:--"}</span>
+          </div>
+          <div className="truncate text-[10px] leading-snug text-gray-500" title={sumberVideo.name}>
+            <Film className="mr-1 inline h-3 w-3 align-[-2px] text-emerald-400" />
+            {sumberVideo.name} — video asli diputar, tulisan &amp; frame digambar di atasnya
+          </div>
+        </div>
+      )}
       <p className="text-[11px] leading-relaxed text-gray-500">
-        Tampilan ini <b className="text-gray-400">persis sama</b> dengan di dalam video hasil Export &amp; Split — berubah seketika saat ukuran/posisi diubah. Frame video terpilih juga ikut tampil.
+        Tampilan ini <b className="text-gray-400">persis sama</b> dengan di dalam video hasil Export &amp; Split — berubah seketika saat ukuran/posisi diubah. Frame video terpilih juga ikut tampil{ukuran === "besar" ? ", dan video asli ikut diputar di sini" : ""}.
       </p>
     </div>
   );
