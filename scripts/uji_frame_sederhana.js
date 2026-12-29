@@ -130,7 +130,7 @@ harus(ui.includes("draw((performance.now() - t0) / 1000)"), "pratinjau NEON bera
 harus(ui.includes("besar ? 320 : 288"), "pratinjau besar 9:16 = 320px (panel samping)");
 harus(ui.includes("sembunyikanPratinjau"), "pratinjau kecil dalam form bisa disembunyikan (tak dobel)");
 harus(simp.includes('import { LivePreview, TextStyleSettings } from "./panels/TextStyleSettings";'), "SimpleMode memakai LivePreview");
-harus(simp.includes('<LivePreview ratioOverride={pl.ratio} ukuran="besar" />'), "panel pratinjau memakai rasio terpilih (pl.ratio)");
+harus(simp.includes('<LivePreview ratioOverride={pl.ratio} ukuran="besar" sumberVideo={selected[0] ?? videos[0]} />'), "panel pratinjau memakai rasio terpilih (pl.ratio)");
 harus(simp.includes("PRATINJAU VIDEO (RASIO"), "judul panel: PRATINJAU VIDEO (RASIO & FRAME)");
 harus(simp.includes("lg:sticky"), "panel pratinjau menempel (sticky) di ruang samping");
 harus(simp.includes("<TextStyleSettings ratioOverride={pl.ratio} sembunyikanPratinjau />"), "pratinjau dalam form disembunyikan di Mode Sederhana");
