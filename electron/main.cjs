@@ -2926,17 +2926,41 @@ function registerFSIpc() {
       // (4) prompt dirakit ulang berstruktur Inggris: "The ONLY text allowed on
       //     the poster is this exact title, spelled correctly" + larangan teks
       //     lain/placeholder/watermark — FLUX tidak melukis kata liar lagi.
+      // v1.2.32: ANTI 2 JUDUL BERTUMPUK — laporan pengguna (screenshot): poster
+      // menampilkan 2 tulisan judul bertumpuk: judul panjang yang BENAR di atas
+      // + blok huruf kacau ("POIUE") besar di tengah. Sebab: frasa gaya pengguna
+      // "gabungan tulisan font besar dan font kecil" dibaca model sebagai DUA
+      // blok teks terpisah — blok besar tak punya isi lalu diisi huruf karangan.
+      // Perbaikan KHUSUS jalur Pollinations (mesin lain TIDAK tersentuh):
+      // (5) frasa pemicu duplikasi di teks gaya DINETRALKAN → "ukuran huruf
+      //     bervariasi" (niat pengguna — huruf besar-kecil campur — tetap hidup,
+      //     tapi jadi SATU blok judul, bukan dua blok);
+      // (6) prompt Inggris diuat ulang: "Render the title exactly ONCE as a
+      //     single cohesive text block — never repeat or duplicate" + aturan
+      //     judul panjang "use smaller letters and more lines ... never
+      //     abbreviate the title into random letters or invented words"
+      //     (anti "POIUE"); ukuran kata boleh bervariasi dalam SATU judul;
+      // (7) "Style:" dipindah ke PALING AKHIR prompt — potongan .slice(0,1200)
+      //     tak pernah memotong aturan; bila teks gaya panjang, hanya ekor
+      //     gaya yang terpotong (dulu aturan bisa ikut terpotong karena
+      //     RULES berada SETELAH Style).
       const plgnJudulPayload = String(payload?.judul || "").replace(/["\\]/g, "").trim().slice(0, 300);
       const plgnMatchJudul = yp.match(/dengan menggunakan judul\s*"([^"]*)"\s*sebagai judul di poster/i) || yp.match(/judul\s*"([^"]+)"/i);
       const plgnJudul = plgnJudulPayload || (plgnMatchJudul ? plgnMatchJudul[1].replace(/["\\]/g, "").trim().slice(0, 300) : "");
       let plgnGaya = plgnMatchJudul ? yp.replace(plgnMatchJudul[0], " ") : yp;
       const plgnIdxPenting = plgnGaya.search(/\.?\s*PENTING:\s*semua tulisan pada poster/);
       if (plgnIdxPenting >= 0) plgnGaya = plgnGaya.slice(0, plgnIdxPenting);
-      plgnGaya = plgnGaya.replace(/\bjudul\b/gi, "title").replace(/\s{2,}/g, " ").replace(/^\s*[,.]\s*|\s*[,.]\s*$/g, "").trim();
+      plgnGaya = plgnGaya
+        // v1.2.32: frasa "gabungan tulisan font besar dan font kecil" (dan
+        // variasinya: huruf besar/kecil, urutan terbalik) → "ukuran huruf
+        // bervariasi" — mencegah model melukis DUA blok teks terpisah.
+        .replace(/gabungan\s+(?:(?:tulisan|huruf|teks|font)\s+){0,2}(?:besar|kecil)\s+dan\s+(?:(?:tulisan|huruf|teks|font)\s+){0,2}(?:besar|kecil)/gi, "ukuran huruf bervariasi")
+        .replace(/(?:(?:tulisan|teks)\s+)?(?:huruf|font)\s+besar\s+dan\s+(?:(?:tulisan|teks)\s+)?(?:huruf|font)\s+kecil/gi, "ukuran huruf bervariasi")
+        .replace(/\bjudul\b/gi, "title").replace(/\s{2,}/g, " ").replace(/^\s*[,.]\s*|\s*[,.]\s*$/g, "").trim();
       const plgnPrompt = yf
         ? `${yp} ${aturanTanpaTeks}`.slice(0, 1200)
         : (plgnJudul
-          ? `Cinematic movie poster, photorealistic. The ONLY text allowed on the poster is this exact title, spelled correctly, in large cinematic typography: "${plgnJudul}". Style: ${plgnGaya}. RULES: keep all text fully inside the image with safe margins from every edge (never cropped); do not write any other words, letters, numbers, placeholder text or watermarks besides the title.`
+          ? `Cinematic movie poster, photorealistic. The ONLY text allowed on the poster is this exact title, spelled correctly: "${plgnJudul}". Render the title exactly ONCE as a single cohesive text block — never repeat or duplicate the title, no second copy, no subtitle, no tagline, no extra text. Word sizes may vary within the title (some words larger, some smaller); if the title is long, use smaller letters and more lines so every word is spelled correctly — never abbreviate the title into random letters or invented words. Keep all text fully inside the image with safe margins from every edge (never cropped); do not write any other words, letters, numbers, placeholder text or watermarks besides the title. Style: ${plgnGaya}.`
           : yp
         ).slice(0, 1200);
       const plgnSejajar = payload?.size !== "768x1344";
