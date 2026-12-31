@@ -470,10 +470,14 @@ function registerFSIpc() {
     }
   };
   // v1.2.29: penyedia ke-7 Pollinations.ai — permintaan pengguna: tambahkan
-  // pollinations.ai sebagai pembuat poster dgn model FLUX + kotak kunci API ala
-  // kartu Z.ai. Kunci sk_ dari enter.pollinations.ai disimpan lokal (mode 0600).
-  // TANPA kunci pun bisa: image.pollinations.ai anonim GRATIS (batas ±1 gambar/
-  // 45 detik per IP, model standar); dengan kunci: FLUX penuh + antrean prioritas.
+  // pollinations.ai sebagai pembuat poster + kotak kunci API ala kartu Z.ai.
+  // v1.2.31: MODEL DIGANTI KLEIN (permintaan pengguna: "ganti dengan model Klein
+  // pada pollinations.ai") — model=klein = FLUX.2 Klein 4B (alias resmi di
+  // gen.pollinations.ai: klein / flux-klein; gratis, sehat 100%, ±0.005 pollen/
+  // gambar, dukung /image/{prompt}). Kunci sk_ dari enter.pollinations.ai
+  // disimpan lokal (mode 0600). TANPA kunci pun bisa: image.pollinations.ai
+  // anonim GRATIS (batas ±1 gambar/45 detik per IP); dengan kunci: antrean
+  // prioritas.
   const pollinationsKeyPath = path.join(app.getPath("userData"), "pollinations_key.json");
   const readPollinationsKey = () => {
     try {
@@ -896,8 +900,9 @@ function registerFSIpc() {
       clearTimeout(to);
     }
   });
-  // v1.2.29: penyedia ke-7 Pollinations.ai (FLUX) — kunci sk_ disimpan lokal (0600),
-  // pola persis MiniMax. Tes kunci: gambar mini 64x64 model FLUX (murah & cepat);
+  // v1.2.29: penyedia ke-7 Pollinations.ai — kunci sk_ disimpan lokal (0600),
+  // pola persis MiniMax. v1.2.31: tes kunci = gambar mini 64x64 model Klein
+  // (murah & cepat);
   // TANPA kunci = tes jalur anonim (layanan terjangkau, tanpa menggambar besar).
   ipcMain.handle("plgn:set-key", (_e, payload) => {
     try {
@@ -925,8 +930,8 @@ function registerFSIpc() {
     const to = setTimeout(() => ctrl.abort(), 45000);
     try {
       const url = pk
-        ? "https://gen.pollinations.ai/image/cinematic%20poster%20ping?model=flux&width=64&height=64&nologo=true"
-        : "https://image.pollinations.ai/prompt/cinematic%20poster%20ping?model=flux&width=64&height=64&nologo=true";
+        ? "https://gen.pollinations.ai/image/cinematic%20poster%20ping?model=klein&width=64&height=64&nologo=true"
+        : "https://image.pollinations.ai/prompt/cinematic%20poster%20ping?model=klein&width=64&height=64&nologo=true";
       const res = await fetch(url, { headers: pk ? { Authorization: `Bearer ${pk}` } : {}, signal: ctrl.signal });
       if (res.status === 401 || res.status === 403) return { ok: false, error: "Kunci Pollinations salah/kedaluwarsa" };
       if (!res.ok) return { ok: false, error: `Pollinations HTTP ${res.status}` };
@@ -2895,7 +2900,8 @@ function registerFSIpc() {
         }
       }
     }
-    // v1.2.29: penyedia ke-7 Pollinations.ai — model FLUX. Dengan kunci sk_:
+    // v1.2.29: penyedia ke-7 Pollinations.ai — v1.2.31 MODEL KLEIN (FLUX.2 Klein
+    // 4B, alias resmi klein). Dengan kunci sk_:
     // gen.pollinations.ai/image (Authorization Bearer, antrean prioritas);
     // TANPA kunci: image.pollinations.ai/prompt anonim GRATIS (batas ±1 gambar/
     // 45 detik per IP). Pollinations hanya txt2img; 429 diulang SEKALI
@@ -2938,7 +2944,7 @@ function registerFSIpc() {
       const plgnH = plgnSejajar ? 768 : 1344;
       const plgnJeda = (ms) => new Promise((r) => setTimeout(r, ms));
       const plgnUrl = (dasar) =>
-        `${dasar}/${encodeURIComponent(plgnPrompt)}?model=flux&width=${plgnW}&height=${plgnH}&nologo=true&seed=${Date.now() % 1000000000}`;
+        `${dasar}/${encodeURIComponent(plgnPrompt)}?model=klein&width=${plgnW}&height=${plgnH}&nologo=true&seed=${Date.now() % 1000000000}`;
       const plgnAmbil = async (url, pakaiKunci) => {
         const ctrl = new AbortController();
         const to = setTimeout(() => ctrl.abort(), 170000);
@@ -2963,17 +2969,17 @@ function registerFSIpc() {
       };
       try {
         if (pk) {
-          // kunci sk_ → jalur resmi gen.pollinations.ai (model FLUX penuh)
+          // kunci sk_ → jalur resmi gen.pollinations.ai (model Klein — FLUX.2 Klein 4B)
           try {
             const poster = await plgnAmbil(plgnUrl("https://gen.pollinations.ai/image"), true);
-            return { ok: true, image: poster, via: "pollinations-flux" };
+            return { ok: true, image: poster, via: "pollinations-klein" };
           } catch (errKunci) {
             const alasan = String((errKunci && errKunci.message) || errKunci);
             if (/429/.test(alasan)) {
               // batas 7 dtk/permintaan utk kunci — jeda 8 dtk lalu ulang SEKALI
               await plgnJeda(8000);
               const poster = await plgnAmbil(plgnUrl("https://gen.pollinations.ai/image"), true);
-              return { ok: true, image: poster, via: "pollinations-flux-ulang" };
+              return { ok: true, image: poster, via: "pollinations-klein-ulang" };
             }
             // kunci bermasalah → jatuh ke anonim agar poster TETAP jadi (alasan ikut dilaporkan)
             const poster = await plgnAmbil(plgnUrl("https://image.pollinations.ai/prompt"), false);

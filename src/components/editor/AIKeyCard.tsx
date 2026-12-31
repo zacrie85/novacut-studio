@@ -9,7 +9,8 @@
 // yang sama dengan di mivo.com/generate/studio, via API resminya sendiri.
 import { useEffect, useState } from "react";
 
-// v1.2.29: penyedia ke-7 Pollinations.ai (FLUX) — kunci sk_ opsional dari enter.pollinations.ai;
+// v1.2.29: penyedia ke-7 Pollinations.ai — v1.2.31 MODEL KLEIN (FLUX.2 Klein 4B,
+// alias resmi klein) — kunci sk_ opsional dari enter.pollinations.ai;
 // tanpa kunci pun jalan (anonim gratis) — kotak kunci ala kartu Z.ai sesuai gambar referensi pengguna.
 type Provider = "zai" | "cloudflare" | "mage" | "minimax" | "pollinations" | "mivo" | "mageweb";
 type Quality = "hd" | "standard";
@@ -49,7 +50,7 @@ export default function AIKeyCard() {
       if (p?.provider === "mivo") setProvider("mivo");
       // v1.1.8: pill Mage Web (browser mage.space — Gems gratis) dipulihkan saat app dibuka
       if (p?.provider === "mageweb") setProvider("mageweb");
-      // v1.2.29: pill Pollinations (FLUX) dipulihkan saat app dibuka
+      // v1.2.29: pill Pollinations (Klein) dipulihkan saat app dibuka
       if (p?.provider === "pollinations") setProvider("pollinations");
       if (p?.quality === "standard") setQuality("standard");
     });
@@ -216,7 +217,7 @@ export default function AIKeyCard() {
     setMsg({ ok: true, text: "Kunci MiniMax dihapus." });
   };
 
-  // v1.2.29: penyedia Pollinations.ai (FLUX) — simpan/tes/hapus kunci sk_ lokal,
+  // v1.2.29: penyedia Pollinations.ai — v1.2.31 model Klein. Simpan/tes/hapus kunci sk_ lokal,
   // pola persis MiniMax. Tanpa kunci pun bisa — poster tetap dibuat anonim gratis.
   const simpanPlgn = async () => {
     if (busy || !valPlgn.trim()) return;
@@ -227,7 +228,7 @@ export default function AIKeyCard() {
     if (r?.ok) {
       setHasPlgn(true);
       setValPlgn("");
-      setMsg({ ok: true, text: "Kunci Pollinations tersimpan di PC ini — poster kini digambar model FLUX dengan antrean prioritas." });
+      setMsg({ ok: true, text: "Kunci Pollinations tersimpan di PC ini — poster kini digambar model Klein (FLUX.2 Klein) dengan antrean prioritas." });
     } else {
       setMsg({ ok: false, text: r?.error || "Gagal menyimpan kunci." });
     }
@@ -238,7 +239,7 @@ export default function AIKeyCard() {
     setMsg(null);
     const r = await window.novacutAI?.testPollinationsKey?.();
     setBusy(false);
-    setMsg(r?.ok ? { ok: true, text: "Koneksi pollinations.ai OK — siap menggambar poster (model FLUX)." } : { ok: false, text: r?.error || "Koneksi gagal." });
+    setMsg(r?.ok ? { ok: true, text: "Koneksi pollinations.ai OK — siap menggambar poster (model Klein)." } : { ok: false, text: r?.error || "Koneksi gagal." });
   };
   const hapusPlgn = async () => {
     if (busy) return;
@@ -257,7 +258,7 @@ export default function AIKeyCard() {
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300/90">Mesin Poster AI</div>
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${provider === "cloudflare" ? (hasCF ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300") : provider === "mage" ? (hasMage ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400") : provider === "minimax" ? (hasMiniMax ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400") : provider === "pollinations" ? (hasPlgn ? "bg-emerald-500/15 text-emerald-300" : "bg-amber-500/15 text-amber-300") : provider === "mivo" || provider === "mageweb" ? "bg-emerald-500/15 text-emerald-300" : hasKey ? "bg-emerald-500/15 text-emerald-300" : "bg-white/10 text-gray-400"}`}>
-          {provider === "cloudflare" ? (hasCF ? "● CF siap (gratis)" : "○ CF belum diisi") : provider === "mage" ? (hasMage ? "● Mage siap (per gambar)" : "○ Mage belum ada kunci") : provider === "minimax" ? (hasMiniMax ? "● MiniMax siap (mesin Mivo)" : "○ MiniMax belum ada kunci") : provider === "pollinations" ? (hasPlgn ? "● Pollinations siap (FLUX)" : "○ Pollinations anonim (GRATIS)") : provider === "mivo" ? "● Jembatan Mivo siap (QRIS)" : provider === "mageweb" ? "● Mage Web siap (browser)" : hasKey ? "● Kunci Z.ai aktif" : "○ Z.ai belum ada kunci"}
+          {provider === "cloudflare" ? (hasCF ? "● CF siap (gratis)" : "○ CF belum diisi") : provider === "mage" ? (hasMage ? "● Mage siap (per gambar)" : "○ Mage belum ada kunci") : provider === "minimax" ? (hasMiniMax ? "● MiniMax siap (mesin Mivo)" : "○ MiniMax belum ada kunci") : provider === "pollinations" ? (hasPlgn ? "● Pollinations siap (Klein)" : "○ Pollinations anonim (GRATIS)") : provider === "mivo" ? "● Jembatan Mivo siap (QRIS)" : provider === "mageweb" ? "● Mage Web siap (browser)" : hasKey ? "● Kunci Z.ai aktif" : "○ Z.ai belum ada kunci"}
         </span>
       </div>
 
@@ -268,17 +269,17 @@ export default function AIKeyCard() {
         <button onClick={() => gantiProvider("mageweb")} className={pill(provider === "mageweb")}>Mage Web (browser · Gems gratis)</button>
         <button onClick={() => gantiProvider("minimax")} className={pill(provider === "minimax")}>MiniMax H3 (mesin Mivo)</button>
         <button onClick={() => gantiProvider("mivo")} className={pill(provider === "mivo")}>Mivo (QRIS · semi-otomatis)</button>
-        <button onClick={() => gantiProvider("pollinations")} className={pill(provider === "pollinations")}>Pollinations (FLUX)</button>
+        <button onClick={() => gantiProvider("pollinations")} className={pill(provider === "pollinations")}>Pollinations (Klein)</button>
       </div>
 
-      {/* v1.2.29: penyedia ke-7 Pollinations.ai — model FLUX, kotak kunci ala kartu
+      {/* v1.2.29: penyedia ke-7 Pollinations.ai — v1.2.31 model Klein (FLUX.2 Klein 4B), kotak kunci ala kartu
           Z.ai sesuai gambar referensi pengguna (label → input + Simpan → Buka API
           Keys ↗ + Tes Koneksi). Tanpa kunci pun bisa: anonim gratis. */}
       {provider === "pollinations" ? (
         hasPlgn ? (
           <>
             <div className="text-[10px] leading-relaxed text-gray-500">
-              Poster via <b className="text-lime-300/90">pollinations.ai — model FLUX</b> (kunci aktif, antrean prioritas). Kunci tersimpan lokal di PC ini, tak dikirim ke mana pun selain pollinations.ai.
+              Poster via <b className="text-lime-300/90">pollinations.ai — model Klein (FLUX.2 Klein)</b> (kunci aktif, antrean prioritas). Kunci tersimpan lokal di PC ini, tak dikirim ke mana pun selain pollinations.ai.
             </div>
             <div className="flex gap-1.5">
               <button onClick={tesPlgn} disabled={busy} className="rounded-md border border-lime-500/40 bg-lime-500/10 px-2 py-1 text-[11px] font-medium text-lime-100 transition hover:border-lime-400 disabled:opacity-50">
@@ -292,7 +293,7 @@ export default function AIKeyCard() {
         ) : (
           <>
             <div className="text-[10px] leading-relaxed text-gray-500">
-              <b className="text-lime-300/90">Model FLUX via pollinations.ai</b> — TANPA kunci pun bisa (anonim gratis, ±1 gambar/45 detik, model standar); dengan kunci: FLUX penuh + antrean prioritas. Ikuti 4 langkah:
+              <b className="text-lime-300/90">Model Klein (FLUX.2 Klein) via pollinations.ai</b> — TANPA kunci pun bisa (anonim gratis, ±1 gambar/45 detik); dengan kunci: antrean prioritas. Ikuti 4 langkah:
               <br /><b>1.</b> Buka <b>enter.pollinations.ai</b> → daftar/masuk akun (bisa Google; gratis).
               <br /><b>2.</b> Halaman <b>Keys</b> → buat kunci baru → salin (awalan sk_…, hanya tampil sekali!).
               <br /><b>3.</b> Ingin gratisan saja? Lewati langkah 1-2 — tanpa kunci poster tetap dibuat (mode anonim).

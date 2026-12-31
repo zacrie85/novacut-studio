@@ -36,10 +36,13 @@ harus(mc.includes('ipcMain.handle("plgn:test-key"'), "handler plgn:test-key (tes
 harus(mc.includes("https://gen.pollinations.ai/image"), "endpoint kunci: gen.pollinations.ai/image (butuh kunci sk_)");
 harus(mc.includes("https://image.pollinations.ai/prompt"), "endpoint anonim: image.pollinations.ai/prompt (gratis)");
 harus(mc.includes("Authorization: `Bearer ${pk}`"), "otentikasi Bearer dengan kunci sk_");
-harus(mc.includes("model=flux"), "parameter MODEL FLUX di URL gambar");
+harus(mc.includes("model=klein"), "parameter MODEL KLEIN (FLUX.2 Klein 4B) di URL gambar");
+harus(!mc.includes("model=flux"), "model=flux TIDAK ADA lagi di main.cjs (v1.2.31: semua diganti Klein)");
+harus(mc.includes("cinematic%20poster%20ping?model=klein"), "tes koneksi 64x64 juga memakai Klein");
 harus(mc.includes("nologo=true"), "parameter nologo (poster tanpa tanda air)");
 harus(mc.includes("pollinations-anonim"), "label jalur anonim utk status UI");
-harus(mc.includes("pollinations-flux"), "label jalur FLUX utk status UI");
+harus(mc.includes("pollinations-klein"), "label jalur Klein utk status UI");
+harus(!mc.includes("pollinations-flux"), "label jalur lama pollinations-flux hilang (diganti pollinations-klein)");
 harus(mc.includes('j.provider === "pollinations" ? "pollinations"'), "readAIPrefs MENGENALI pollinations saat dibaca (pelajaran v1.1.8)");
 harus(mc.includes('payload?.provider === "pollinations" ? "pollinations"'), "ai:set-prefs whitelist menerima pollinations (pelajaran v1.0.61)");
 harus(mc.includes('payload?.provider === "pollinations"') && mc.includes("plgnAmbil"), "branch generasi poster pollinations di ai:poster");
@@ -79,7 +82,9 @@ harus(ak.includes("Tempel kunci API Pollinations"), "placeholder kotak kunci ses
 harus(ak.includes("Simpan"), "tombol Simpan sesuai referensi");
 harus(ak.includes("Buka pollinations.ai → API Keys ↗"), "tombol Buka API Keys sesuai referensi");
 harus(ak.includes("Tes Koneksi"), "tombol Tes Koneksi sesuai referensi");
-harus(ak.includes("Pollinations (FLUX)"), "pill penyedia Pollinations (FLUX)");
+harus(ak.includes("Pollinations (Klein)"), "pill penyedia Pollinations (Klein)");
+harus(!ak.includes("Pollinations (FLUX)"), "label lama Pollinations (FLUX) hilang dari UI (v1.2.31)");
+harus(ak.includes("model Klein (FLUX.2 Klein)"), "deskripsi kartu menunjuk model Klein (FLUX.2 Klein 4B)");
 harus(ak.includes("enter.pollinations.ai"), "langkah 1 menunjuk enter.pollinations.ai");
 harus(ak.includes("anonim gratis"), "penjelasan mode anonim gratis (tanpa kunci pun bisa)");
 harus(ak.includes("getPollinationsKeyStatus?.()"), "status kunci dimuat saat kartu siap");
