@@ -61,6 +61,12 @@ contextBridge.exposeInMainWorld("novacutAI", {
   clearMiniMaxKey: () => ipcRenderer.invoke("minimax:clear-key"),
   testMiniMaxKey: () => ipcRenderer.invoke("minimax:test-key"),
   openMiniMaxAPI: () => ipcRenderer.invoke("app:open-url", { url: "https://platform.minimax.io/user-center/basic-information/interface-key" }),
+  // v1.2.29: penyedia ke-7 Pollinations.ai (FLUX) — kunci sk_ dari enter.pollinations.ai
+  setPollinationsKey: (apiKey) => ipcRenderer.invoke("plgn:set-key", { apiKey }),
+  getPollinationsKeyStatus: () => ipcRenderer.invoke("plgn:key-status"),
+  clearPollinationsKey: () => ipcRenderer.invoke("plgn:clear-key"),
+  testPollinationsKey: () => ipcRenderer.invoke("plgn:test-key"),
+  openPollinationsKeys: () => ipcRenderer.invoke("app:open-url", { url: "https://enter.pollinations.ai/keys" }),
   // v1.0.56: JEMBATAN MIVO — semi-otomatis via web mivo.com (tanpa kunci API)
   // v1.0.60: +model (film → FLUX Klein / musik → Minimax H3) + studio dalam app
   mivoBridgeStart: (image, prompt, size, model) => ipcRenderer.invoke("mivo:bridge-start", { image, prompt, size, model }),

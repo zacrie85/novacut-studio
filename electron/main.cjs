@@ -469,6 +469,19 @@ function registerFSIpc() {
       return "";
     }
   };
+  // v1.2.29: penyedia ke-7 Pollinations.ai — permintaan pengguna: tambahkan
+  // pollinations.ai sebagai pembuat poster dgn model FLUX + kotak kunci API ala
+  // kartu Z.ai. Kunci sk_ dari enter.pollinations.ai disimpan lokal (mode 0600).
+  // TANPA kunci pun bisa: image.pollinations.ai anonim GRATIS (batas ±1 gambar/
+  // 45 detik per IP, model standar); dengan kunci: FLUX penuh + antrean prioritas.
+  const pollinationsKeyPath = path.join(app.getPath("userData"), "pollinations_key.json");
+  const readPollinationsKey = () => {
+    try {
+      return String(JSON.parse(fs.readFileSync(pollinationsKeyPath, "utf-8")).apiKey || "").trim();
+    } catch {
+      return "";
+    }
+  };
   const readCFKey = () => {
     try {
       const j = JSON.parse(fs.readFileSync(cfKeyPath, "utf-8"));
@@ -490,7 +503,9 @@ function registerFSIpc() {
       // pengguna dibaca balik sebagai "zai" → poster selalu jatuh ke jalur Z.ai
       // (paket SDK tak terpasang dalam asar) → "Cannot find package" + browser
       // Mage TAK PERNAH terbuka. Persis laporan pengguna v1.2.0.
-      return { provider: j.provider === "cloudflare" ? "cloudflare" : j.provider === "mage" ? "mage" : j.provider === "minimax" ? "minimax" : j.provider === "mivo" ? "mivo" : j.provider === "mageweb" ? "mageweb" : j.provider === "zai" ? "zai" : bawaan, quality: j.quality === "standard" ? "standard" : "hd" };
+      // v1.2.29: "pollinations" dikenali saat dibaca (pelajaran v1.1.8/v1.2.0 —
+      // handler BACA wajib mengenali semua pilihan, bukan hanya handler SIMPAN)
+      return { provider: j.provider === "cloudflare" ? "cloudflare" : j.provider === "mage" ? "mage" : j.provider === "minimax" ? "minimax" : j.provider === "pollinations" ? "pollinations" : j.provider === "mivo" ? "mivo" : j.provider === "mageweb" ? "mageweb" : j.provider === "zai" ? "zai" : bawaan, quality: j.quality === "standard" ? "standard" : "hd" };
     } catch {
       return { provider: bawaan, quality: "hd" };
     }
@@ -881,6 +896,49 @@ function registerFSIpc() {
       clearTimeout(to);
     }
   });
+  // v1.2.29: penyedia ke-7 Pollinations.ai (FLUX) — kunci sk_ disimpan lokal (0600),
+  // pola persis MiniMax. Tes kunci: gambar mini 64x64 model FLUX (murah & cepat);
+  // TANPA kunci = tes jalur anonim (layanan terjangkau, tanpa menggambar besar).
+  ipcMain.handle("plgn:set-key", (_e, payload) => {
+    try {
+      const key = String(payload?.apiKey || "").trim();
+      if (!key) return { ok: false, error: "kunci kosong" };
+      fs.mkdirSync(path.dirname(pollinationsKeyPath), { recursive: true });
+      fs.writeFileSync(pollinationsKeyPath, JSON.stringify({ apiKey: key }), { mode: 0o600 });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err).slice(0, 160) };
+    }
+  });
+  ipcMain.handle("plgn:key-status", () => ({ hasKey: !!readPollinationsKey() }));
+  ipcMain.handle("plgn:clear-key", () => {
+    try {
+      fs.rmSync(pollinationsKeyPath, { force: true });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err).slice(0, 160) };
+    }
+  });
+  ipcMain.handle("plgn:test-key", async () => {
+    const pk = readPollinationsKey();
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 45000);
+    try {
+      const url = pk
+        ? "https://gen.pollinations.ai/image/cinematic%20poster%20ping?model=flux&width=64&height=64&nologo=true"
+        : "https://image.pollinations.ai/prompt/cinematic%20poster%20ping?model=flux&width=64&height=64&nologo=true";
+      const res = await fetch(url, { headers: pk ? { Authorization: `Bearer ${pk}` } : {}, signal: ctrl.signal });
+      if (res.status === 401 || res.status === 403) return { ok: false, error: "Kunci Pollinations salah/kedaluwarsa" };
+      if (!res.ok) return { ok: false, error: `Pollinations HTTP ${res.status}` };
+      await res.arrayBuffer().catch(() => null);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err).slice(0, 160) };
+    } finally {
+      clearTimeout(to);
+    }
+  });
+
   // v1.0.60: referensi jendela utama (diisi saat createWindow) utk push status
   // Studio Mivo ke renderer
   let jendelaUtama = null;
@@ -2592,7 +2650,8 @@ function registerFSIpc() {
         // cur.provider (Cloudflare lama) → poster selalu lewat Cloudflare padahal
         // pengguna memilih Mivo. Kini "mivo" disimpan sungguhan.
         // v1.1.8: "mageweb" MASUK WHITELIST — pelajaran v1.0.61 jangan diulang
-        provider: payload?.provider === "cloudflare" ? "cloudflare" : payload?.provider === "mage" ? "mage" : payload?.provider === "minimax" ? "minimax" : payload?.provider === "mivo" ? "mivo" : payload?.provider === "mageweb" ? "mageweb" : payload?.provider === "zai" ? "zai" : cur.provider,
+        // v1.2.29: "pollinations" MASUK WHITELIST — pelajaran v1.0.61 jangan diulang
+        provider: payload?.provider === "cloudflare" ? "cloudflare" : payload?.provider === "mage" ? "mage" : payload?.provider === "minimax" ? "minimax" : payload?.provider === "pollinations" ? "pollinations" : payload?.provider === "mivo" ? "mivo" : payload?.provider === "mageweb" ? "mageweb" : payload?.provider === "zai" ? "zai" : cur.provider,
         quality: payload?.quality === "standard" ? "standard" : payload?.quality === "hd" ? "hd" : cur.quality,
       };
       fs.mkdirSync(path.dirname(prefsPath), { recursive: true });
@@ -2834,6 +2893,77 @@ function registerFSIpc() {
         } catch (errGen) {
           return { ok: false, error: String((errGen && errGen.message) || errGen).slice(0, 160) };
         }
+      }
+    }
+    // v1.2.29: penyedia ke-7 Pollinations.ai — model FLUX. Dengan kunci sk_:
+    // gen.pollinations.ai/image (Authorization Bearer, antrean prioritas);
+    // TANPA kunci: image.pollinations.ai/prompt anonim GRATIS (batas ±1 gambar/
+    // 45 detik per IP). Pollinations hanya txt2img — prompt poster (judul sudah
+    // dirakit renderer lewat buildPosterPrompt) dikirim utuh; 429 diulang SEKALI
+    // setelah jeda (kunci 8 dtk, anonim 46 dtk) agar batch satu-per-satu lancar.
+    if (payload?.provider === "pollinations") {
+      const pk = readPollinationsKey();
+      const { textFree: yf, prompt: yp } = bersihTextFree(prompt);
+      const plgnPrompt = (yp + (yf ? ` ${aturanTanpaTeks}` : "")).slice(0, 1200);
+      const plgnSejajar = payload?.size !== "768x1344";
+      const plgnW = plgnSejajar ? 1344 : 768;
+      const plgnH = plgnSejajar ? 768 : 1344;
+      const plgnJeda = (ms) => new Promise((r) => setTimeout(r, ms));
+      const plgnUrl = (dasar) =>
+        `${dasar}/${encodeURIComponent(plgnPrompt)}?model=flux&width=${plgnW}&height=${plgnH}&nologo=true&seed=${Date.now() % 1000000000}`;
+      const plgnAmbil = async (url, pakaiKunci) => {
+        const ctrl = new AbortController();
+        const to = setTimeout(() => ctrl.abort(), 170000);
+        try {
+          const res = await fetch(url, {
+            headers: pakaiKunci ? { Authorization: `Bearer ${pk}` } : {},
+            signal: ctrl.signal,
+          });
+          if (res.status === 401 || res.status === 403) throw new Error("Kunci Pollinations salah/kedaluwarsa (HTTP 401) — periksa kartu Mesin Poster AI");
+          if (res.status === 429) throw new Error("429 batas laju pollinations.ai — anonim ±1 gambar/45 detik, tunggu lalu coba lagi");
+          if (!res.ok) {
+            const teks = await res.text().catch(() => "");
+            throw new Error(`Pollinations HTTP ${res.status}: ${(teks || "gagal").slice(0, 140)}`);
+          }
+          const buf = Buffer.from(await res.arrayBuffer());
+          if (!buf.length) throw new Error("Pollinations mengembalikan gambar kosong");
+          const ct = res.headers.get("content-type") || "image/jpeg";
+          return `data:${ct};base64,${buf.toString("base64")}`;
+        } finally {
+          clearTimeout(to);
+        }
+      };
+      try {
+        if (pk) {
+          // kunci sk_ → jalur resmi gen.pollinations.ai (model FLUX penuh)
+          try {
+            const poster = await plgnAmbil(plgnUrl("https://gen.pollinations.ai/image"), true);
+            return { ok: true, image: poster, via: "pollinations-flux" };
+          } catch (errKunci) {
+            const alasan = String((errKunci && errKunci.message) || errKunci);
+            if (/429/.test(alasan)) {
+              // batas 7 dtk/permintaan utk kunci — jeda 8 dtk lalu ulang SEKALI
+              await plgnJeda(8000);
+              const poster = await plgnAmbil(plgnUrl("https://gen.pollinations.ai/image"), true);
+              return { ok: true, image: poster, via: "pollinations-flux-ulang" };
+            }
+            // kunci bermasalah → jatuh ke anonim agar poster TETAP jadi (alasan ikut dilaporkan)
+            const poster = await plgnAmbil(plgnUrl("https://image.pollinations.ai/prompt"), false);
+            return { ok: true, image: poster, via: "pollinations-anonim", detail: alasan.slice(0, 140) };
+          }
+        }
+        // tanpa kunci → anonim gratis; 429 → jeda 46 detik lalu ulang SEKALI
+        try {
+          const poster = await plgnAmbil(plgnUrl("https://image.pollinations.ai/prompt"), false);
+          return { ok: true, image: poster, via: "pollinations-anonim" };
+        } catch (errAnon) {
+          if (!/429/.test(String((errAnon && errAnon.message) || errAnon))) throw errAnon;
+          await plgnJeda(46000);
+          const poster = await plgnAmbil(plgnUrl("https://image.pollinations.ai/prompt"), false);
+          return { ok: true, image: poster, via: "pollinations-anonim-ulang" };
+        }
+      } catch (err) {
+        return { ok: false, error: String((err && err.message) || err).slice(0, 200) };
       }
     }
     const key = readAIKey();

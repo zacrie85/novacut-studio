@@ -1560,6 +1560,7 @@ export function terjemahkanKesalahanAI(raw: string): string {
     // agar tidak salah tampil sebagai pesan saldo Z.ai
     cari(/gems?\b|mage\.space|mage_sk_/i, "Masalah mage.space: kunci salah atau saldo Gems habis — beli Gem pack di mage.space (±Rp145/gambar) lalu klik Buat Ulang Poster lagi") ||
     cari(/insufficient|balance|arrears|余额|欠费|credit/i, "Saldo/kredit Z.ai tidak cukup — buka z.ai → Billing → isi saldo (±Rp250/poster), lalu klik Buat Ulang Poster lagi") ||
+    cari(/pollinations/i, "Masalah pollinations.ai: kunci salah/kedaluwarsa atau batas laju (anonim ±1 gambar/45 dtk) — tunggu sebentar atau pakai kunci enter.pollinations.ai lalu klik Buat Ulang Poster lagi") ||
     cari(/api ?key|invalid.*(key|token)|unauthorized|authentication/i, "Kunci API Z.ai salah/kedaluwarsa — tempel ulang kunci di kartu Mesin Poster AI lalu Simpan") ||
     cari(/429|rate ?limit|too many|frequency|throttl/i, "Batas laju Z.ai tercapai — tunggu ±1 menit lalu klik Buat Ulang Poster lagi") ||
     cari(/timeout|waktu tunggu|abort|timed out/i, "Waktu tunggu habis (koneksi lambat / kualitas HD ±20 dtk) — coba lagi, atau pilih kualitas Hemat") ||
@@ -1596,7 +1597,10 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
     // v1.0.56: penyedia ke-5 MIVO (jembatan semi-otomatis via web — kredit QRIS)
     // v1.1.8: penyedia ke-6 MAGE WEB (jembatan semi-otomatis via web mage.space —
     // Gems web pengguna, TANPA kunci API; bonus Gems pendaftaran berlaku di web)
-    const provider = prefs?.provider === "cloudflare" ? "cloudflare" : prefs?.provider === "mage" ? "mage" : prefs?.provider === "minimax" ? "minimax" : prefs?.provider === "mivo" ? "mivo" : prefs?.provider === "mageweb" ? "mageweb" : "zai";
+    // v1.2.29: penyedia ke-7 POLLINATIONS.AI (model FLUX, kunci sk_ opsional —
+    // tanpa kunci pun jalan lewat jalur anonim gratis) — dipilih di kartu
+    // Mesin Poster AI, dikirim utuh ke IPC ai:poster (branch di main.cjs).
+    const provider = prefs?.provider === "cloudflare" ? "cloudflare" : prefs?.provider === "mage" ? "mage" : prefs?.provider === "minimax" ? "minimax" : prefs?.provider === "pollinations" ? "pollinations" : prefs?.provider === "mivo" ? "mivo" : prefs?.provider === "mageweb" ? "mageweb" : "zai";
     const quality = prefs?.quality === "standard" ? "standard" : "hd";
     // v1.0.56: JEMBATAN MIVO — start (folder+clipboard+buka Mivo) lalu poll hasil
     // dari folder NOVACUT-Mivo tiap 3 dtk, maks 12 menit (bukan Promise.race AI).

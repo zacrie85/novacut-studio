@@ -90,7 +90,7 @@ harus(cv.includes('prefs?.provider === "mivo" || prefs?.provider === "mageweb"')
 
 console.log("(D) AIKeyCard — UI pill + kartu Mage Web:");
 const ai = baca("src/components/editor/AIKeyCard.tsx");
-harus(ai.includes('"zai" | "cloudflare" | "mage" | "minimax" | "mivo" | "mageweb"'), "tipe Provider + mageweb");
+harus(ai.includes('"zai" | "cloudflare" | "mage" | "minimax" | "pollinations" | "mivo" | "mageweb"'), "tipe Provider + pollinations (v1.2.29) + mageweb");
 harus(ai.includes('gantiProvider("mageweb")'), "pill Mage Web memanggil gantiProvider");
 harus(ai.includes("Mage Web (browser · Gems gratis)"), "pill: Mage Web (browser · Gems gratis)");
 harus(ai.includes('if (p?.provider === "mageweb") setProvider("mageweb");'), "pilihan dipulihkan saat app dibuka");
