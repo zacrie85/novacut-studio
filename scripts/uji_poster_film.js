@@ -13,8 +13,8 @@ const harus = (ok, pesan) => {
 };
 const fs = require("fs");
 
-const covers = fs.readFileSync("/home/z/my-project/src/lib/editor/covers.ts", "utf8");
-const exp = fs.readFileSync("/home/z/my-project/src/lib/editor/exporter.ts", "utf8");
+const covers = fs.readFileSync(require("path").resolve(__dirname, "..", "src/lib/editor/covers.ts"), "utf8");
+const exp = fs.readFileSync(require("path").resolve(__dirname, "..", "src/lib/editor/exporter.ts"), "utf8");
 
 console.log("(1) AKAR: frame gagal diambil saat prep bareng render Turbo → dulu gradasi KOSONG (Hollywood bahkan MELEWATI AI):");
 harus(exp.includes("if (posterOn) {") && exp.indexOf("FRAME GAGAL DIAMBIL → POSTER AI TETAP DIBUAT (txt2img)") > exp.indexOf("if (posterOn) {") && exp.indexOf("const aiUrlNf = await aiPosterizeDataURL(\"\", promptNf") > exp.indexOf("if (posterOn) {") && exp.indexOf("const aiUrlNf = await aiPosterizeDataURL(\"\", promptNf") < exp.indexOf("if (frameUrl) {"), "Hollywood: AI txt2img DIPANGGIL BILA FRAME NULL — poster selalu ada, bukan gradasi kosong");

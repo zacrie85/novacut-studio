@@ -11,7 +11,7 @@ const harus = (ok, pesan) => {
   }
 };
 const fs = require("fs");
-const exp = fs.readFileSync("/home/z/my-project/src/lib/editor/exporter.ts", "utf8");
+const exp = fs.readFileSync(require("path").resolve(__dirname, "..", "src/lib/editor/exporter.ts"), "utf8");
 
 console.log("(1) Helper denganBatas — race dengan batas keras, tak pernah bocor timer:");
 harus(exp.includes("async function denganBatas<T>(p: Promise<T>, ms: number): Promise<T | null> {"), "denganBatas ada (generik, jatuh ke null)");

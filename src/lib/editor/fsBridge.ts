@@ -41,7 +41,9 @@ interface NovacutFS {
  * v1.0.36: kunci API publik Z.ai milik pengguna + tes koneksi + buka halaman kunci.
  * v1.0.38: penyedia poster Z.ai/Cloudflare + preferensi kualitas HD/Hemat. */
 interface NovacutAI {
-  posterAI?: (image: string, prompt: string, size: string, provider?: string, quality?: string, expand?: boolean, bgOnly?: boolean, direct?: boolean, retouch?: boolean) => Promise<{ ok: boolean; image?: string; error?: string; via?: string }>;
+  // v1.2.30: judul? (judul video) ikut dikirim — dipakai jalur Pollinations utk
+  // prompt FLUX berstruktur Inggris (anti kata "Judul" dilukis di poster).
+  posterAI?: (image: string, prompt: string, size: string, provider?: string, quality?: string, expand?: boolean, bgOnly?: boolean, direct?: boolean, retouch?: boolean, judul?: string) => Promise<{ ok: boolean; image?: string; error?: string; via?: string }>;
   setAIKey?: (apiKey: string) => Promise<{ ok: boolean; error?: string }>;
   getAIKeyStatus?: () => Promise<{ hasKey: boolean }>;
   clearAIKey?: () => Promise<{ ok: boolean; error?: string }>;

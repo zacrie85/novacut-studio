@@ -85,4 +85,38 @@ harus(ak.includes("anonim gratis"), "penjelasan mode anonim gratis (tanpa kunci 
 harus(ak.includes("getPollinationsKeyStatus?.()"), "status kunci dimuat saat kartu siap");
 harus(ak.includes('p?.provider === "pollinations"'), "pill dipulihkan dari prefs saat app dibuka");
 
+console.log("(G) v1.2.30 — ANTI KATA \"JUDUL\" DILUKIS FLUX (laporan: kata \"Judli\" di tengah poster):");
+harus(mc.includes("plgnJudulPayload"), "judul dipakai dari payload.judul (renderer, paling akurat)");
+harus(mc.includes('dengan menggunakan judul\\s*"([^"]*)"\\s*sebagai judul di poster/i'), "segmen instruksi judul Indonesia terdeteksi via regex lalu DIBUANG");
+harus(mc.includes("PENTING:\\s*semua tulisan pada poster"), "ekor aturan margin Indonesia ikut dibuang dari teks gaya");
+harus(mc.includes('plgnGaya.replace(/\\bjudul\\b/gi, "title")'), "sisa kata judul di teks gaya diganti title (tak bisa tercetak jadi teks liar)");
+harus(mc.includes("The ONLY text allowed on the poster is this exact title"), "prompt FLUX: satu-satunya teks yang boleh dilukis = judul");
+harus(mc.includes("spelled correctly"), "prompt FLUX: judul wajib dieja BENAR (anti Judli)");
+harus(mc.includes("do not write any other words, letters, numbers, placeholder text or watermarks besides the title"), "prompt FLUX: larangan teks lain/placeholder/watermark");
+harus(pl.includes("direct, retouch, judul)") && pl.includes("direct, retouch, judul })"), "preload meneruskan judul ke ai:poster");
+harus(cv.includes("opts?.retouch, judulBersih)"), "covers.ts mengirim judulBersih (kutip dibuang) ke posterAI");
+// Simulasi perakitan prompt v1.2.30 (logika identik main.cjs):
+const rakitPlgn = (yp, judulPayload) => {
+  const plgnJudulPayload = String(judulPayload || "").replace(/["\\]/g, "").trim().slice(0, 300);
+  const plgnMatchJudul = yp.match(/dengan menggunakan judul\s*"([^"]*)"\s*sebagai judul di poster/i) || yp.match(/judul\s*"([^"]+)"/i);
+  const plgnJudul = plgnJudulPayload || (plgnMatchJudul ? plgnMatchJudul[1].replace(/["\\]/g, "").trim().slice(0, 300) : "");
+  let plgnGaya = plgnMatchJudul ? yp.replace(plgnMatchJudul[0], " ") : yp;
+  const plgnIdxPenting = plgnGaya.search(/\.?\s*PENTING:\s*semua tulisan pada poster/);
+  if (plgnIdxPenting >= 0) plgnGaya = plgnGaya.slice(0, plgnIdxPenting);
+  plgnGaya = plgnGaya.replace(/\bjudul\b/gi, "title").replace(/\s{2,}/g, " ").replace(/^\s*[,.]\s*|\s*[,.]\s*$/g, "").trim();
+  return plgnJudul
+    ? `Cinematic movie poster, photorealistic. The ONLY text allowed on the poster is this exact title, spelled correctly, in large cinematic typography: "${plgnJudul}". Style: ${plgnGaya}. RULES: keep all text fully inside the image with safe margins from every edge (never cropped); do not write any other words, letters, numbers, placeholder text or watermarks besides the title.`
+    : yp;
+};
+const promptUji =
+  'buat poster untuk promosi film DARI GAMBAR INI dengan gambar orang sungguhan dan gabungan tulisan huruf besar dan kecil menggunakan "font cinematik 3d" dengan frame di sekeliling poster, untuk background nya berikan efek sesuai dengan tema judul posternya dan efek bokeh dengan menggunakan judul "Pengemis Diremehkan Jadi Legenda" sebagai judul di poster. PENTING: semua tulisan pada poster harus berada di dalam area gambar dan diberi jarak aman (margin) dari tepi.';
+const promptHasil = rakitPlgn(promptUji, "");
+harus(promptHasil.includes('"Pengemis Diremehkan Jadi Legenda"'), "SIMULASI: judul asli tertanam utuh di prompt FLUX");
+harus(!/dengan menggunakan judul/i.test(promptHasil), "SIMULASI: instruksi judul Indonesia HILANG dari prompt terkirim");
+harus(!/\bjudul\b/i.test(promptHasil), "SIMULASI: kata 'judul' TIDAK ADA lagi di prompt terkirim (anti Judli)");
+harus(promptHasil.includes("font cinematik 3d") && promptHasil.includes("bokeh"), "SIMULASI: teks gaya Box 1 utuh (font cinematik 3d + bokeh)");
+harus(!promptHasil.includes("PENTING:"), "SIMULASI: ekor margin Indonesia diganti aturan Inggris");
+harus(promptHasil.includes("keep all text fully inside the image"), "SIMULASI: aturan margin Inggris menggantikan aturan Indonesia");
+harus(rakitPlgn(promptUji, "Judul Dari Payload").includes('"Judul Dari Payload"'), "SIMULASI: payload.judul lebih diutamakan daripada regex");
+
 console.log(`\nSelesai: ${jumlah} asersi. ${process.exitCode === 1 ? "ADA YANG GAGAL ✗" : "SEMUA PASS ✓"}`);

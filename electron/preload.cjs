@@ -35,8 +35,10 @@ contextBridge.exposeInMainWorld("novacutFS", {
 // v1.0.38: penyedia poster bisa dipilih — Z.ai (per poster) ATAU Cloudflare Workers AI
 // (GRATIS: 10.000 Neuron/hari ≈ 170 poster, tanpa kartu) + preferensi kualitas HD/Hemat.
 contextBridge.exposeInMainWorld("novacutAI", {
-  posterAI: (image, prompt, size, provider, quality, expand, bgOnly, direct, retouch) =>
-    ipcRenderer.invoke("ai:poster", { image, prompt, size, provider, quality, expand, bgOnly, direct, retouch }),
+  // v1.2.30: judul video ikut dikirim ke ai:poster — dipakai jalur Pollinations
+  // utk prompt FLUX berstruktur Inggris (anti kata "Judul" dilukis di poster).
+  posterAI: (image, prompt, size, provider, quality, expand, bgOnly, direct, retouch, judul) =>
+    ipcRenderer.invoke("ai:poster", { image, prompt, size, provider, quality, expand, bgOnly, direct, retouch, judul }),
   setAIKey: (apiKey) => ipcRenderer.invoke("ai:set-key", { apiKey }),
   getAIKeyStatus: () => ipcRenderer.invoke("ai:key-status"),
   clearAIKey: () => ipcRenderer.invoke("ai:clear-key"),

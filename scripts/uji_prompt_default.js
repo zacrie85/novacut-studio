@@ -9,7 +9,7 @@ const harus = (ok, pesan) => {
   }
 };
 const fs = require("fs");
-const cov = fs.readFileSync("/home/z/my-project/src/lib/editor/covers.ts", "utf8");
+const cov = fs.readFileSync(require("path").resolve(__dirname, "..", "src/lib/editor/covers.ts"), "utf8");
 
 console.log("(1) POSTER_PROMPT_DEFAULT — teks persis permintaan pengguna (HANYA ini yang berubah; Mivo tidak disentuh):");
 harus(cov.includes('menggunakan \\"font cinematik 3d\\" dengan frame di sekeliling poster, untuk background nya berikan efek sesuai dengan tema judul posternya dan efek bokeh'), "teks default = permintaan pengguna (font cinematik 3d, frame sekeliling, tema judul, bokeh)");
@@ -23,8 +23,8 @@ harus(!blokBridge.includes("font cinematik 3d"), "teks prompt baru TIDAK masuk k
 harus(cov.includes('const ekorFotoreal = " The result must look like a REAL PHOTOGRAPH (photorealistic)'), "ekor fotoreal Mivo tetap ada");
 
 console.log("(3) UI — Box 1 (kini BISA DIEDIT, v1.2.26) menampilkan POSTER_PROMPT_DEFAULT di dua panel:");
-harus(!fs.readFileSync("/home/z/my-project/src/components/editor/SimpleMode.tsx", "utf8").includes("readOnly value={POSTER_PROMPT_DEFAULT}"), "SimpleMode: Box 1 TIDAK lagi readonly (bisa diedit)");
-harus(!fs.readFileSync("/home/z/my-project/src/components/editor/panels/CoverPanel.tsx", "utf8").includes("readOnly value={POSTER_PROMPT_DEFAULT}"), "CoverPanel: Box 1 TIDAK lagi readonly (bisa diedit)");
+harus(!fs.readFileSync(require("path").resolve(__dirname, "..", "src/components/editor/SimpleMode.tsx"), "utf8").includes("readOnly value={POSTER_PROMPT_DEFAULT}"), "SimpleMode: Box 1 TIDAK lagi readonly (bisa diedit)");
+harus(!fs.readFileSync(require("path").resolve(__dirname, "..", "src/components/editor/panels/CoverPanel.tsx"), "utf8").includes("readOnly value={POSTER_PROMPT_DEFAULT}"), "CoverPanel: Box 1 TIDAK lagi readonly (bisa diedit)");
 
 console.log("(4) Aturan tambahan tetap menyatu — margin tulisan & judul sebagai judul poster:");
 harus(cov.includes("PENTING: semua tulisan pada poster harus berada di dalam area gambar"), "aturan margin tetap dirakit di buildPosterPrompt");

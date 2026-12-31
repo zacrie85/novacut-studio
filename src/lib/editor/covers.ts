@@ -1714,7 +1714,10 @@ export async function aiPosterizeDataURL(frameUrl: string, prompt: string, size:
       // v1.0.52: opts.bgOnly → main process langsung txt2img (plate latar kosong);
       // v1.0.54: opts.direct → txt2img langsung (poster kisah; CF), frame tetap
       // dikirim utk Z.ai/Mage (img2img referensi tokoh)
-      window.novacutAI.posterAI(frameUrl, prompt, size, provider, quality, opts?.expand, opts?.bgOnly, opts?.direct, opts?.retouch),
+      // v1.2.30: judulBersih (judul video, kutip dibuang) ikut dikirim ke ai:poster
+      // — dipakai jalur Pollinations utk prompt FLUX berstruktur Inggris (anti
+      // kata "Judul" dilukis liar di tengah poster — laporan pengguna).
+      window.novacutAI.posterAI(frameUrl, prompt, size, provider, quality, opts?.expand, opts?.bgOnly, opts?.direct, opts?.retouch, judulBersih),
       new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
     ]);
     if (res === null) {

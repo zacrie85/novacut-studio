@@ -12,7 +12,7 @@ const harus = (ok, pesan) => {
   }
 };
 const fs = require("fs");
-const baca = (p) => fs.readFileSync("/home/z/my-project/" + p, "utf8");
+const baca = (p) => fs.readFileSync(require("path").resolve(__dirname, "..", p), "utf8");
 const cov = baca("src/lib/editor/covers.ts");
 const exp = baca("src/lib/editor/exporter.ts");
 const typ = baca("src/lib/editor/types.ts");

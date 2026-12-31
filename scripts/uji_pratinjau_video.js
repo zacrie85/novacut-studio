@@ -18,7 +18,7 @@ const harus = (ok, pesan) => {
   }
 };
 const fs = require("fs");
-const AKAR = process.env.AKAR || "/home/z/my-project";
+const AKAR = process.env.AKAR || require("path").resolve(__dirname, "..");
 const baca = (p) => fs.readFileSync(AKAR + "/" + p, "utf8");
 const tsp = baca("src/components/editor/panels/TextStyleSettings.tsx");
 const sm = baca("src/components/editor/SimpleMode.tsx");

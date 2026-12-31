@@ -13,7 +13,7 @@ const harus = (ok, pesan) => {
   }
 };
 const fs = require("fs");
-const baca = (p) => fs.readFileSync("/home/z/my-project/" + p, "utf8");
+const baca = (p) => fs.readFileSync(require("path").resolve(__dirname, "..", p), "utf8");
 const kon = baca("src/lib/editor/constants.ts");
 const exp = baca("src/lib/editor/exporter.ts");
 const epx = baca("src/components/editor/panels/ExportPanel.tsx");

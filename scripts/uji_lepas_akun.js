@@ -13,10 +13,10 @@ const harus = (ok, pesan) => {
 };
 const fs = require("fs");
 
-const main = fs.readFileSync("/home/z/my-project/electron/main.cjs", "utf8");
-const preload = fs.readFileSync("/home/z/my-project/electron/preload.cjs", "utf8");
-const ui = fs.readFileSync("/home/z/my-project/src/components/editor/AIKeyCard.tsx", "utf8");
-const tipe = fs.readFileSync("/home/z/my-project/src/lib/editor/fsBridge.ts", "utf8");
+const main = fs.readFileSync(require("path").resolve(__dirname, "..", "electron/main.cjs"), "utf8");
+const preload = fs.readFileSync(require("path").resolve(__dirname, "..", "electron/preload.cjs"), "utf8");
+const ui = fs.readFileSync(require("path").resolve(__dirname, "..", "src/components/editor/AIKeyCard.tsx"), "utf8");
+const tipe = fs.readFileSync(require("path").resolve(__dirname, "..", "src/lib/editor/fsBridge.ts"), "utf8");
 
 console.log("(1) MAIN: IPC mivo:clear-session membersihkan partisi persist:mivo:");
 harus(main.includes('ipcMain.handle("mivo:clear-session"'), "handler mivo:clear-session terdaftar");

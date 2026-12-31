@@ -5,7 +5,7 @@ const { execFileSync } = require("child_process");
 const os = require("os");
 const path = require("path");
 
-const src = fs.readFileSync("/home/z/my-project/electron/main.cjs", "utf8");
+const src = fs.readFileSync(require("path").resolve(__dirname, "..", "electron/main.cjs"), "utf8");
 const m = src.match(/const skripOtomasi = \(regModel, promptJson, imgJson, skipGenJson\) => `[\s\S]*?`;/);
 if (!m) {
   console.error("GAGAL: definisi skripOtomasi (4 argumen, v1.0.72) tidak ditemukan di main.cjs");

@@ -12,7 +12,7 @@ const harus = (ok, pesan) => {
 };
 const fs = require("fs");
 
-const exp = fs.readFileSync("/home/z/my-project/src/lib/editor/exporter.ts", "utf8");
+const exp = fs.readFileSync(require("path").resolve(__dirname, "..", "src/lib/editor/exporter.ts"), "utf8");
 
 console.log("(1) AKAR: penyedia non-Mivo dulu prep 2-3 video BERSAMAAN + gerbang DILEWATI (prep overlap) → semua poster dibuat duluan + setCover GLOBAL saling menimpa → poster tertukar:");
 harus(exp.includes("const posterUrut = perluCover;"), "posterUrut = perluCover — SEMUA penyedia dgn cover ikut pola urut (bukan hanya Mivo)");

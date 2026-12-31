@@ -2898,13 +2898,41 @@ function registerFSIpc() {
     // v1.2.29: penyedia ke-7 Pollinations.ai — model FLUX. Dengan kunci sk_:
     // gen.pollinations.ai/image (Authorization Bearer, antrean prioritas);
     // TANPA kunci: image.pollinations.ai/prompt anonim GRATIS (batas ±1 gambar/
-    // 45 detik per IP). Pollinations hanya txt2img — prompt poster (judul sudah
-    // dirakit renderer lewat buildPosterPrompt) dikirim utuh; 429 diulang SEKALI
+    // 45 detik per IP). Pollinations hanya txt2img; 429 diulang SEKALI
     // setelah jeda (kunci 8 dtk, anonim 46 dtk) agar batch satu-per-satu lancar.
     if (payload?.provider === "pollinations") {
       const pk = readPollinationsKey();
       const { textFree: yf, prompt: yp } = bersihTextFree(prompt);
-      const plgnPrompt = (yp + (yf ? ` ${aturanTanpaTeks}` : "")).slice(0, 1200);
+      // v1.2.30: ANTI KATA "JUDUL" DILUKIS FLUX — laporan pengguna (screenshot):
+      // poster Pollinations menampilkan kata "Judli" (ejaan kacau kata "judul")
+      // besar di TENGAH poster, selain judul asli yang benar di atas. Sebab:
+      // instruksi judul berbahasa Indonesia "dengan menggunakan judul "X"
+      // sebagai judul di poster" (buildPosterPrompt) + sisa kata "judul" di teks
+      // gaya dibaca FLUX sebagai TEKS yang harus dilukis — kata "judul" pun
+      // tercetak dgn ejaan kacau. Perbaikan KHUSUS jalur Pollinations (mesin
+      // lain TIDAK tersentuh):
+      // (1) judul diambil dari payload.judul (renderer, paling akurat — ikut
+      //     dikirim lewat preload v1.2.30), fallback regex segmen instruksi;
+      // (2) segmen instruksi judul Indonesia + ekor "PENTING: semua tulisan..."
+      //     DIBUANG dari teks gaya (diganti aturan margin berbahasa Inggris);
+      // (3) sisa kata "judul" di teks gaya diganti "title" — tak ada lagi kata
+      //     Indonesia yang bisa tercetak jadi teks liar di poster;
+      // (4) prompt dirakit ulang berstruktur Inggris: "The ONLY text allowed on
+      //     the poster is this exact title, spelled correctly" + larangan teks
+      //     lain/placeholder/watermark — FLUX tidak melukis kata liar lagi.
+      const plgnJudulPayload = String(payload?.judul || "").replace(/["\\]/g, "").trim().slice(0, 300);
+      const plgnMatchJudul = yp.match(/dengan menggunakan judul\s*"([^"]*)"\s*sebagai judul di poster/i) || yp.match(/judul\s*"([^"]+)"/i);
+      const plgnJudul = plgnJudulPayload || (plgnMatchJudul ? plgnMatchJudul[1].replace(/["\\]/g, "").trim().slice(0, 300) : "");
+      let plgnGaya = plgnMatchJudul ? yp.replace(plgnMatchJudul[0], " ") : yp;
+      const plgnIdxPenting = plgnGaya.search(/\.?\s*PENTING:\s*semua tulisan pada poster/);
+      if (plgnIdxPenting >= 0) plgnGaya = plgnGaya.slice(0, plgnIdxPenting);
+      plgnGaya = plgnGaya.replace(/\bjudul\b/gi, "title").replace(/\s{2,}/g, " ").replace(/^\s*[,.]\s*|\s*[,.]\s*$/g, "").trim();
+      const plgnPrompt = yf
+        ? `${yp} ${aturanTanpaTeks}`.slice(0, 1200)
+        : (plgnJudul
+          ? `Cinematic movie poster, photorealistic. The ONLY text allowed on the poster is this exact title, spelled correctly, in large cinematic typography: "${plgnJudul}". Style: ${plgnGaya}. RULES: keep all text fully inside the image with safe margins from every edge (never cropped); do not write any other words, letters, numbers, placeholder text or watermarks besides the title.`
+          : yp
+        ).slice(0, 1200);
       const plgnSejajar = payload?.size !== "768x1344";
       const plgnW = plgnSejajar ? 1344 : 768;
       const plgnH = plgnSejajar ? 768 : 1344;

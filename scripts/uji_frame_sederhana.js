@@ -11,8 +11,8 @@ const harus = (ok, pesan) => {
   }
 };
 const fs = require("fs");
-const baca = (p) => fs.readFileSync("/home/z/my-project/" + p, "utf8");
-const bacaB = (p) => fs.readFileSync("/home/z/my-project/" + p);
+const baca = (p) => fs.readFileSync(require("path").resolve(__dirname, "..", p), "utf8");
+const bacaB = (p) => fs.readFileSync(require("path").resolve(__dirname, "..", p));
 const vf = baca("src/lib/editor/videoFrames.ts");
 const eng = baca("src/lib/editor/engine.ts");
 const exp = baca("src/lib/editor/exporter.ts");

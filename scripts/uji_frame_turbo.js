@@ -14,9 +14,9 @@ const harus = (ok, pesan) => {
 };
 const fs = require("fs");
 
-const turbo = fs.readFileSync("/home/z/my-project/src/lib/editor/turboExport.ts", "utf8");
-const covers = fs.readFileSync("/home/z/my-project/src/lib/editor/covers.ts", "utf8");
-const exp = fs.readFileSync("/home/z/my-project/src/lib/editor/exporter.ts", "utf8");
+const turbo = fs.readFileSync(require("path").resolve(__dirname, "..", "src/lib/editor/turboExport.ts"), "utf8");
+const covers = fs.readFileSync(require("path").resolve(__dirname, "..", "src/lib/editor/covers.ts"), "utf8");
+const exp = fs.readFileSync(require("path").resolve(__dirname, "..", "src/lib/editor/exporter.ts"), "utf8");
 
 console.log("(1) frameTurboDataURL — pengambil frame via decoder Turbo (WebCodecs):");
 harus(turbo.includes("export async function frameTurboDataURL(asset: MediaAsset, t: number, maxW = 1280): Promise<string | null>"), "fungsi frameTurboDataURL ada di turboExport.ts");
